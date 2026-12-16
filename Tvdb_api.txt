@@ -1,0 +1,2 @@
+apikey = "edae60dc-1b44-4bac-8db7-65c0aaf5258b"
+apikey_with_pin = "51bdbd35-bcd5-40d9-9bc3-788e24454baf"
