@@ -115,3 +115,13 @@ The build was verified in this environment (`assembleDebug`, `aapt2` manifest ch
 - RTL text and Persian digits alignment on 720p, 1080p and 4K.
 - Player: OK shows controls, Left/Right moves between buttons, ±10s seeks, play/pause button and remote Play/Pause keys work, subtitle/audio panel shows the "not available for demo clip" state, leaving the player stores "ادامه تماشا".
 - Login shows the unavailable message instead of a fake login.
+
+## v1.1 redesign (branch `pre-v1.1`)
+
+- Cinematic dark Home with a left icon rail, full-bleed hero (TVDB logo/backdrop), red primary actions, and lazy horizontal poster rows.
+- New Title Details screen for movies and series: backdrop/logo hero, metadata, local My List / Like / Dislike, direct trailer playback, season selector, and episode rows with TVDB stills, overviews, runtimes, and progress bars.
+- Delfan detail descriptions are parsed into original title, genres, country, age rating, cast/director, and a clean story summary. The original title is used for safe TVDB matching (exact normalised title + compatible year + media type; ambiguous results are rejected).
+- TVDB v4 enrichment is used only for artwork and supplementary metadata. Delfan stays the source of playback links, qualities, and account features.
+- TVDB credentials are read from `TVDB_API_KEY` / `TVDB_PIN` environment variables or local Gradle properties (`tvdbApiKey` / `tvdbPin`). They are never committed. `Tvdb_api.txt` is ignored and must not be added to Git. A client-side key inside an APK can still be extracted; for a public production app use a small backend proxy that holds the TVDB key.
+- Positive matches are cached for 7 days and negative results for 24 hours; Coil caches artwork in memory and on disk.
+- CI publishes `release/Delfan-Android-TV-v1.1.apk` as the `delfan-tv-v1.1-apk` artifact. Configure repository secrets `TVDB_API_KEY` (and optional `TVDB_PIN`) to enable TVDB in CI builds.

@@ -10,6 +10,7 @@ import com.delfan.tv.data.remote.DelfanRemoteRepository
 import com.delfan.tv.data.remote.DelfanRemoteStreamResolver
 import com.delfan.tv.data.remote.RemoteAuthRepository
 import com.delfan.tv.data.remote.SecureSessionStore
+import com.delfan.tv.data.tvdb.TvdbRepository
 import com.delfan.tv.domain.repository.AuthRepository
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.DelfanRepository
@@ -38,6 +39,9 @@ class AppContainer(context: Context) {
     val auth: AuthRepository = remoteAuth
     private val remoteCatalog = DelfanRemoteRepository(client, sessions, settings) { remoteAuth.state.value }
     private val sampleCatalog = SampleDelfanRepository()
+    val tvdb = TvdbRepository(appContext, http)
+    /** Last focused Home element, restored after returning from details. */
+    var homeFocusKey: String? = null
     private val remoteStreams = DelfanRemoteStreamResolver { remoteCatalog.playbackDetail(it) }
     private val demoStreams = DemoStreamResolver(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -51,6 +55,8 @@ class AppContainer(context: Context) {
 
     fun streamsFor(mode: DataMode): StreamResolver =
         if (mode == DataMode.SAMPLE) demoStreams else remoteStreams
+
+    fun isTvdbEnabled(): Boolean = tvdb.enabled
 
     fun endpointSummary(): String = provider.primaryEndpointBase()
 

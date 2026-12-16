@@ -11,13 +11,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.ui.theme.DelfanPalette
 
-/** A horizontal, lazily-built content row with a section heading. */
+/** A horizontal, lazily-built poster row with a cinematic section heading. */
 @Composable
 fun SectionRow(
     title: String,
@@ -25,28 +30,59 @@ fun SectionRow(
     onItemClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
-    startPadding: Int = 48,
+    startPadding: Int = 56,
+    cardWidth: Dp? = null,
+    showTitle: Boolean = false,
+    focusKeyPrefix: String? = null,
+    focusRequests: MutableMap<String, FocusRequester>? = null,
+    onItemFocused: ((String) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
+    val defaultWidth = (LocalConfiguration.current.screenWidthDp * 0.085f).coerceIn(86f, 176f).dp
+    val posterWidth = cardWidth ?: defaultWidth
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 48.dp, end = 48.dp, top = 10.dp, bottom = 2.dp),
+                .padding(start = startPadding.dp, end = startPadding.dp, top = 14.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = DelfanPalette.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
             if (onSeeAll != null) {
                 TvChip(text = "مشاهده همه", onClick = onSeeAll)
             }
         }
         LazyRow(
-            contentPadding = PaddingValues(horizontal = startPadding.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = startPadding.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = { it.id }) { item ->
-                PosterCard(item = item, onClick = { onItemClick(item) })
+                val focusKey = focusKeyPrefix?.let { "$it:${item.id}" }
+                val requester = remember(focusKey) { FocusRequester() }
+                if (focusKey != null && focusRequests != null) {
+                    DisposableEffect(focusKey, requester) {
+                        focusRequests[focusKey] = requester
+                        onDispose {
+                            if (focusRequests[focusKey] === requester) focusRequests.remove(focusKey)
+                        }
+                    }
+                }
+                PosterCard(
+                    item = item,
+                    onClick = { onItemClick(item) },
+                    widthDp = posterWidth,
+                    showTitle = showTitle,
+                    focusRequester = if (focusKey != null) requester else null,
+                    onFocus = if (focusKey != null && onItemFocused != null) {
+                        { onItemFocused(focusKey) }
+                    } else null,
+                )
             }
         }
     }

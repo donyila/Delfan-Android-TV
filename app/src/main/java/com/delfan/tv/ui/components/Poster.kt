@@ -5,13 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,22 +21,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.delfan.tv.common.formatImdb
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.MediaItem
-import com.delfan.tv.domain.model.MediaType
-import com.delfan.tv.domain.model.label
+import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.ui.theme.DelfanPalette
-import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
 
 /** Gradient pairs used to paint offline poster art for sample items. */
 private val PosterPalettes = listOf(
@@ -52,10 +57,11 @@ private val PosterPalettes = listOf(
     listOf(Color(0xFF5F2C82), Color(0xFF49A09D)),
 )
 
+private fun List<List<Color>>.colorFor(index: Int): List<Color> = this[index.mod(size)]
+
 /**
- * Paints a stylised poster/backdrop for a catalogue item.
- * All bundled items are sample data with no remote artwork, so the artwork is
- * generated locally. This keeps every screen complete without internet.
+ * Vertical poster artwork. When a remote poster is missing or fails to load,
+ * the gradient remains visible as a deliberate placeholder (never a broken icon).
  */
 @Composable
 fun PosterArt(
@@ -64,14 +70,16 @@ fun PosterArt(
     title: String? = null,
     aspectRatio: Float = 2f / 3f,
     showInitial: Boolean = true,
+    imageUrl: String? = null,
 ) {
-    val colors = PosterPalettes[(item?.accentIndex ?: 0).mod(PosterPalettes.size)]
+    val context = LocalContext.current
+    val colors = PosterPalettes.colorFor(item?.accentIndex ?: 0)
     val displayTitle = title ?: item?.title.orEmpty()
-    val remoteImage = item?.posterUrl ?: item?.artworkUrl
+    val remoteImage = imageUrl ?: item?.posterUrl ?: item?.artworkUrl
     Box(
         modifier = modifier
             .aspectRatio(aspectRatio)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(Brush.linearGradient(colors)),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -97,19 +105,60 @@ fun PosterArt(
         }
         if (!remoteImage.isNullOrBlank()) {
             AsyncImage(
-                model = remoteImage,
+                model = ImageRequest.Builder(context)
+                    .data(remoteImage)
+                    .crossfade(true)
+                    .build(),
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-        }
-        if (remoteImage.isNullOrBlank() && showInitial && displayTitle.isNotBlank()) {
+        } else if (showInitial && displayTitle.isNotBlank()) {
             Text(
                 text = displayTitle.trim().take(1),
-                fontSize = 64.sp,
+                fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White.copy(alpha = 0.28f),
                 modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+}
+
+/**
+ * Full-bleed backdrop used by Hero and Title Details. Fallback order:
+ * TVDB backdrop, Delfan artwork, Delfan poster, then a dark gradient.
+ */
+@Composable
+fun BackdropArt(
+    item: MediaItem?,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    imageUrl: String? = null,
+) {
+    val context = LocalContext.current
+    val displayTitle = title ?: item?.title.orEmpty()
+    val model = imageUrl ?: item?.backdropUrl ?: item?.artworkUrl ?: item?.posterUrl
+    val colors = PosterPalettes.colorFor((item?.accentIndex ?: 0) + 2)
+    Box(
+        modifier = modifier.background(Brush.linearGradient(colors.map { it.copy(alpha = 0.55f) })),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.06f),
+                radius = size.minDimension * 0.55f,
+                center = Offset(size.width * 0.7f, size.height * 0.35f),
+            )
+        }
+        if (!model.isNullOrBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(model)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -123,63 +172,36 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     width: Int? = 148,
     showTitle: Boolean = true,
+    widthDp: Dp? = null,
+    focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier = modifier.then(
-            if (width != null) Modifier.width(width.dp) else Modifier.fillMaxWidth(),
-        ),
-    ) {
+    val shape = RoundedCornerShape(10.dp)
+    val sizeModifier = when {
+        widthDp != null -> Modifier.width(widthDp)
+        width != null -> Modifier.width(width.dp)
+        else -> Modifier.fillMaxWidth()
+    }
+    Column(modifier = modifier.then(sizeModifier)) {
         TvFocusable(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(),
             shape = shape,
             focusedScale = 1.08f,
             background = Color.Transparent,
-            focusedBackground = DelfanPalette.SurfaceFocused,
+            focusedBackground = Color.Transparent,
             unfocusedBorder = Color.Transparent,
-            focusedBorder = DelfanPalette.Accent,
+            focusedBorder = Color.White,
+            borderWidth = 3,
+            focusRequester = focusRequester,
+            onFocus = onFocus,
         ) {
-            Box(modifier = Modifier.padding(4.dp)) {
-                PosterArt(
-                    item = item,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f),
-                )
-                if (item.imdb != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(10.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = formatImdb(item.imdb),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DelfanPalette.Gold,
-                        )
-                    }
-                }
-                if (item.type == MediaType.SERIES) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DelfanPalette.Blue.copy(alpha = 0.9f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = "سریال",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                        )
-                    }
-                }
-            }
+            PosterArt(
+                item = item,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f),
+            )
         }
         if (showTitle) {
             Text(
@@ -190,25 +212,80 @@ fun PosterCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
             )
-            Row(
+            Text(
+                text = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits().orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                color = DelfanPalette.TextMuted,
+                maxLines = 1,
                 modifier = Modifier.padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            )
+        }
+    }
+}
+
+/** Landscape card used for "continue watching" entries. */
+@Composable
+fun ContinueWatchingCard(
+    progress: WatchProgress,
+    item: MediaItem?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    widthDp: Dp? = null,
+    focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
+) {
+    TvFocusable(
+        onClick = onClick,
+        modifier = modifier.width(widthDp ?: 240.dp),
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = 1.06f,
+        background = DelfanPalette.Surface,
+        focusedBackground = DelfanPalette.SurfaceFocused,
+        unfocusedBorder = DelfanPalette.Divider,
+        focusedBorder = Color.White,
+        borderWidth = 3,
+        focusRequester = focusRequester,
+        onFocus = onFocus,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box {
+                PosterArt(
+                    item = item,
+                    title = progress.title,
+                    aspectRatio = 16f / 9f,
+                    modifier = Modifier.fillMaxWidth(),
+                    imageUrl = item?.artworkUrl ?: item?.posterUrl,
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .background(Color.White.copy(alpha = 0.28f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.fraction.coerceAtLeast(0.04f))
+                            .fillMaxHeight()
+                            .background(DelfanPalette.Accent),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text(
-                    text = item.year.toPersianDigits(),
+                    text = progress.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DelfanPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val sub = progress.subtitle
+                    ?: progress.episodeNumber?.let { "قسمت ${it.toPersianDigits()}" }
+                    ?: "${(progress.fraction * 100).toInt().toPersianDigits()}٪ تماشا شده"
+                Text(
+                    text = sub,
                     style = MaterialTheme.typography.labelMedium,
                     color = DelfanPalette.TextSecondary,
-                )
-                Text(
-                    text = "•",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DelfanPalette.TextMuted,
-                )
-                Text(
-                    text = item.type.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DelfanPalette.TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -217,107 +294,34 @@ fun PosterCard(
     }
 }
 
-/** Landscape card used for "continue watching" entries. */
+/** Non-focusable cast member display (there is no cast-detail screen to open). */
 @Composable
-fun ContinueWatchingCard(
-    progress: com.delfan.tv.domain.model.WatchProgress,
-    item: MediaItem?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    TvFocusable(
-        onClick = onClick,
-        modifier = modifier.width(230.dp),
-        shape = RoundedCornerShape(12.dp),
-        focusedScale = 1.06f,
-        background = DelfanPalette.Surface,
-        focusedBackground = DelfanPalette.SurfaceFocused,
-        unfocusedBorder = DelfanPalette.Divider,
-        focusedBorder = DelfanPalette.Accent,
+fun CastCard(name: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.width(116.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
-            Box {
-                PosterArt(
-                    item = item,
-                    title = progress.title,
-                    aspectRatio = 16f / 9f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.fraction.coerceAtLeast(0.04f))
-                            .clip(RoundedCornerShape(50))
-                            .background(DelfanPalette.Accent)
-                            .padding(vertical = 2.dp),
-                    ) {}
-                }
-            }
-            Text(
-                text = progress.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = DelfanPalette.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            val sub = progress.subtitle ?: progress.episodeNumber?.let { "قسمت ${it.toPersianDigits()}" }
-            Text(
-                text = sub ?: "${(progress.fraction * 100).toInt().toPersianDigits()}٪ تماشا شده",
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextSecondary,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-/** Small poster card for cast members in details. */
-@Composable
-fun CastCard(name: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TvFocusable(
-        onClick = onClick,
-        modifier = modifier.width(120.dp),
-        shape = RoundedCornerShape(12.dp),
-        focusedScale = 1.06f,
-        background = DelfanPalette.Surface,
-        focusedBackground = DelfanPalette.SurfaceFocused,
-        unfocusedBorder = DelfanPalette.Divider,
-        focusedBorder = DelfanPalette.Accent,
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF6A6A6A)))),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Brush.linearGradient(listOf(DelfanPalette.Blue, DelfanPalette.BlueBright))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = name.trim().take(1),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                )
-            }
             Text(
-                text = name,
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                text = name.trim().take(1),
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
             )
         }
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelMedium,
+            color = DelfanPalette.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }

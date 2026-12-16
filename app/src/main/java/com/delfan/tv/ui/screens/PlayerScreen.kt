@@ -54,6 +54,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatMillis
+import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.player.PlayerControls
@@ -75,9 +76,11 @@ fun PlayerScreen(
     episodeId: String?,
     container: AppContainer,
     onBack: () -> Unit,
+    trailerUrl: String? = null,
 ) {
     val context = LocalContext.current
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val trailer = trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
     val mediaState = loadState("player-media-$mediaId-$mode", mode, 0) {
         container.catalogFor(mode).item(mediaId)
     }
@@ -98,15 +101,19 @@ fun PlayerScreen(
     val title = media?.title ?: "پخش"
     val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
-    val qualities = episode?.streams ?: media?.streams ?: emptyList()
+    val qualities = if (trailer != null) emptyList() else episode?.streams ?: media?.streams ?: emptyList()
 
-    LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode) {
-        sourceResult = container.streamsFor(mode).resolve(mediaId, currentEpisodeId, selectedQualityId)
+    LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode, trailer) {
+        sourceResult = if (trailer != null) {
+            Result.success(StreamSource.Remote(url = trailer, label = "تیزر"))
+        } else {
+            container.streamsFor(mode).resolve(mediaId, currentEpisodeId, selectedQualityId)
+        }
     }
 
-    val player = remember {
+    val player = remember(trailer) {
         ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (trailer != null) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
             playWhenReady = true
         }
     }
@@ -219,7 +226,7 @@ fun PlayerScreen(
         onDispose {
             val pos = runCatching { player.currentPosition }.getOrDefault(0L)
             val dur = runCatching { player.duration }.getOrDefault(0L)
-            if (dur > 0 && pos > 1500 && media != null) {
+            if (trailer == null && dur > 0 && pos > 1500 && media != null) {
                 container.settings.saveProgress(
                     WatchProgress(
                         mediaId = media.id,
@@ -382,24 +389,29 @@ fun PlayerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(text = title, style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    if (subtitle != null) {
+                    Text(
+                        text = if (trailer != null) "تیزر — $title" else title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                    )
+                    if (trailer == null && subtitle != null) {
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White.copy(alpha = 0.85f),
                         )
                     }
-                    when (source) {
-                        is StreamSource.Remote -> InfoBadge(
+                    when {
+                        trailer != null -> InfoBadge(text = "در حال پخش تیزر", color = DelfanPalette.Good)
+                        source is StreamSource.Remote -> InfoBadge(
                             text = "پخش از سرور دلفان — ${source.label}",
                             color = DelfanPalette.Good,
                         )
-                        is StreamSource.DemoAsset -> InfoBadge(
+                        source is StreamSource.DemoAsset -> InfoBadge(
                             text = "پخش آزمایشی — ویدیوی نمونه",
                             color = Color(0xFFFFB74D),
                         )
-                        null -> InfoBadge(text = "در حال آماده‌سازی پخش", color = Color(0xFFFFB74D))
+                        else -> InfoBadge(text = "در حال آماده‌سازی پخش", color = Color(0xFFFFB74D))
                     }
                 }
 
@@ -475,11 +487,13 @@ fun PlayerScreen(
                             text = "صدا",
                             onClick = { panel = TrackPanel.AUDIO },
                         )
-                        TvButton(
-                            text = "کیفیت",
-                            onClick = { qualityPanel = true },
-                        )
-                        if (currentEpisodeIndex > 0) {
+                        if (trailer == null) {
+                            TvButton(
+                                text = "کیفیت",
+                                onClick = { qualityPanel = true },
+                            )
+                        }
+                        if (trailer == null && currentEpisodeIndex > 0) {
                             TvButton(
                                 text = "قسمت قبلی",
                                 onClick = {
@@ -489,7 +503,7 @@ fun PlayerScreen(
                                 },
                             )
                         }
-                        if (currentEpisodeIndex >= 0 && currentEpisodeIndex < episodes.lastIndex) {
+                        if (trailer == null && currentEpisodeIndex >= 0 && currentEpisodeIndex < episodes.lastIndex) {
                             TvButton(
                                 text = "قسمت بعدی",
                                 onClick = {
@@ -533,7 +547,7 @@ fun PlayerScreen(
             )
         }
 
-        if (qualityPanel) {
+        if (qualityPanel && trailer == null) {
             QualityOverlay(
                 qualities = qualities,
                 selectedQualityId = selectedQualityId,

@@ -26,6 +26,12 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
     private val _favorites = MutableStateFlow(prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet())
     override val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
 
+    private val _likedIds = MutableStateFlow(prefs.getStringSet(KEY_LIKED, emptySet())?.toSet() ?: emptySet())
+    override val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
+
+    private val _dislikedIds = MutableStateFlow(prefs.getStringSet(KEY_DISLIKED, emptySet())?.toSet() ?: emptySet())
+    override val dislikedIds: StateFlow<Set<String>> = _dislikedIds.asStateFlow()
+
     private val _watchProgress = MutableStateFlow(loadProgress())
     override val watchProgress: StateFlow<List<WatchProgress>> = _watchProgress.asStateFlow()
 
@@ -61,6 +67,19 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         val updated = if (mediaId in current) current - mediaId else current + mediaId
         _favorites.value = updated
         prefs.edit().putStringSet(KEY_FAVORITES, updated).apply()
+    }
+
+    override fun setReaction(mediaId: String, reaction: Int?) {
+        val liked = _likedIds.value
+        val disliked = _dislikedIds.value
+        val newLiked = if (reaction == 1) liked + mediaId else liked - mediaId
+        val newDisliked = if (reaction == -1) disliked + mediaId else disliked - mediaId
+        _likedIds.value = newLiked
+        _dislikedIds.value = newDisliked
+        prefs.edit()
+            .putStringSet(KEY_LIKED, newLiked)
+            .putStringSet(KEY_DISLIKED, newDisliked)
+            .apply()
     }
 
     override fun saveProgress(progress: WatchProgress) {
@@ -151,6 +170,8 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_SUBTITLE = "subtitle_scale"
         const val KEY_AUTOPLAY = "auto_play_next"
         const val KEY_FAVORITES = "favorites"
+        const val KEY_LIKED = "liked_ids"
+        const val KEY_DISLIKED = "disliked_ids"
         const val KEY_PROGRESS = "watch_progress"
         const val KEY_SEARCHES = "search_history"
         const val KEY_DATA_MODE = "data_mode"

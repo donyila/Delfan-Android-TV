@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,17 +53,18 @@ fun TvFocusable(
     background: Color = DelfanPalette.Surface,
     focusedBackground: Color = DelfanPalette.SurfaceFocused,
     unfocusedBorder: Color = Color.Transparent,
-    focusedBorder: Color = DelfanPalette.Accent,
+    focusedBorder: Color = Color.White,
     borderWidth: Int = 2,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
+    onFocusChange: ((Boolean) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scaleState = animateFloatAsState(if (focused) focusedScale else 1f, tween(140), label = "tvScale")
-    val bgState = animateColorAsState(if (focused) focusedBackground else background, tween(140), label = "tvBg")
-    val borderColorState = animateColorAsState(if (focused) focusedBorder else unfocusedBorder, tween(140), label = "tvBorder")
+    val scaleState = animateFloatAsState(if (focused) focusedScale else 1f, tween(160), label = "tvScale")
+    val bgState = animateColorAsState(if (focused) focusedBackground else background, tween(160), label = "tvBg")
+    val borderColorState = animateColorAsState(if (focused) focusedBorder else unfocusedBorder, tween(160), label = "tvBorder")
     val interaction = remember { MutableInteractionSource() }
 
     Box(
@@ -76,6 +80,7 @@ fun TvFocusable(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { state ->
                 focused = state.isFocused
+                onFocusChange?.invoke(state.isFocused)
                 if (state.isFocused) onFocus?.invoke()
             }
             .clickable(
@@ -100,8 +105,9 @@ fun TvButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    onFocus: (() -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(50)
     val bg = when (style) {
         TvButtonStyle.Primary -> DelfanPalette.Blue
         TvButtonStyle.Secondary -> DelfanPalette.SurfaceHigh
@@ -116,16 +122,17 @@ fun TvButton(
         onClick = onClick,
         modifier = modifier,
         shape = shape,
-        focusedScale = 1.05f,
+        focusedScale = 1.06f,
         background = bg,
         focusedBackground = focusedBg,
-        unfocusedBorder = if (style == TvButtonStyle.Ghost) Color.Transparent else DelfanPalette.Divider,
-        focusedBorder = DelfanPalette.Accent,
+        unfocusedBorder = if (style == TvButtonStyle.Ghost) DelfanPalette.Divider else Color.Transparent,
+        focusedBorder = Color.White,
         enabled = enabled,
         focusRequester = focusRequester,
+        onFocus = onFocus,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -133,7 +140,8 @@ fun TvButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (style == TvButtonStyle.Primary) Color.White else DelfanPalette.TextPrimary,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
                 )
             }
             Text(
@@ -164,7 +172,7 @@ fun TvChip(
         background = if (selected) DelfanPalette.Blue else DelfanPalette.Surface,
         focusedBackground = if (selected) DelfanPalette.BlueBright else DelfanPalette.SurfaceFocused,
         unfocusedBorder = if (selected) DelfanPalette.BlueBright else DelfanPalette.Divider,
-        focusedBorder = DelfanPalette.Accent,
+        focusedBorder = Color.White,
         focusRequester = focusRequester,
     ) {
         Text(
@@ -173,6 +181,50 @@ fun TvChip(
             color = Color.White,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/** Circular Netflix-style action with a small always-visible label for TV clarity. */
+@Composable
+fun CircleActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TvFocusable(
+            onClick = onClick,
+            modifier = Modifier.size(48.dp),
+            shape = CircleShape,
+            focusedScale = 1.12f,
+            background = if (selected) DelfanPalette.Blue else Color(0xCC1A1A1A),
+            focusedBackground = if (selected) DelfanPalette.BlueBright else DelfanPalette.SurfaceFocused,
+            unfocusedBorder = Color.White.copy(alpha = 0.4f),
+            focusedBorder = Color.White,
+            enabled = enabled,
+            focusRequester = focusRequester,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = DelfanPalette.TextSecondary,
+            maxLines = 1,
         )
     }
 }

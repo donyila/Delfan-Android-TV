@@ -8,6 +8,17 @@ val delfanBootstrapUrl: String =
     (project.findProperty("delfanBootstrapUrl") as String?)
         ?: "http://googfilmazappfordownfilmmedis.xyz/app-plus/users.php"
 
+// TVDB credentials come from the build environment or a local (never committed)
+// Gradle property. The repository contains no TVDB key or token.
+fun buildSecret(envName: String, propertyName: String): String =
+    (System.getenv(envName) ?: project.findProperty(propertyName) as String? ?: "").trim()
+
+fun quotedBuildValue(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val tvdbApiKey = buildSecret("TVDB_API_KEY", "tvdbApiKey")
+val tvdbPin = buildSecret("TVDB_PIN", "tvdbPin")
+
 android {
     namespace = "com.delfan.tv"
     compileSdk = 35
@@ -16,10 +27,12 @@ android {
         applicationId = "com.delfan.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
+        buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))
+        buildConfigField("String", "TVDB_PIN", quotedBuildValue(tvdbPin))
     }
 
     buildTypes {
@@ -75,6 +88,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Media3 / ExoPlayer for native TV playback.
     implementation("androidx.media3:media3-exoplayer:1.5.1")

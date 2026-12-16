@@ -47,6 +47,8 @@ interface SettingsRepository {
     val subtitleScale: StateFlow<Float>
     val autoPlayNext: StateFlow<Boolean>
     val favorites: StateFlow<Set<String>>
+    val likedIds: StateFlow<Set<String>>
+    val dislikedIds: StateFlow<Set<String>>
     val watchProgress: StateFlow<List<com.delfan.tv.domain.model.WatchProgress>>
     val searchHistory: StateFlow<List<String>>
     val dataMode: StateFlow<DataMode>
@@ -56,6 +58,8 @@ interface SettingsRepository {
     fun setSubtitleScale(scale: Float)
     fun setAutoPlayNext(enabled: Boolean)
     fun toggleFavorite(mediaId: String)
+    /** Local reaction: 1 = like, -1 = dislike, null = clear. */
+    fun setReaction(mediaId: String, reaction: Int?)
     fun saveProgress(progress: com.delfan.tv.domain.model.WatchProgress)
     fun removeProgress(mediaId: String, episodeId: String?)
     fun clearProgress()

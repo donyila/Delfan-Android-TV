@@ -1,0 +1,186 @@
+package com.delfan.tv.data.tvdb
+
+import com.delfan.tv.domain.model.MediaType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONObject
+import java.io.IOException
+
+/**
+ * Minimal TVDB v4 client.
+ *
+ * - Logs in with the official `/login` endpoint (API key + optional PIN).
+ * - Keeps the bearer token in memory, renews it before expiry and on HTTP 401.
+ * - Throttles requests, retries HTTP 429 once with Retry-After, and returns
+ *   null on network/parse errors so missing artwork never blocks playback.
+ * - Never logs the API key or the bearer token.
+ */
+class TvdbClient(
+    private val http: OkHttpClient,
+    private val apiKey: String,
+    private val pin: String = "",
+) {
+    val enabled: Boolean = apiKey.isNotBlank()
+
+    private val base = "https://api4.thetvdb.com/v4"
+    private val authMutex = Mutex()
+    private val throttleMutex = Mutex()
+
+    @Volatile
+    private var token: String? = null
+
+    @Volatile
+    private var tokenExpiresAt: Long = 0L
+
+    @Volatile
+    private var lastRequestAt: Long = 0L
+
+    private data class HttpResult(
+        val code: Int,
+        val body: String,
+        val retryAfterSeconds: Long,
+    )
+
+    private suspend fun ensureToken(force: Boolean = false): String? = authMutex.withLock {
+        if (!enabled) return@withLock null
+        val now = System.currentTimeMillis()
+        val cached = token
+        if (!force && !cached.isNullOrBlank() && now < tokenExpiresAt - RENEW_BEFORE_MS) {
+            return@withLock cached
+        }
+        val payload = JSONObject().put("apikey", apiKey).apply {
+            if (pin.isNotBlank()) put("pin", pin)
+        }
+        val request = Request.Builder()
+            .url("$base/login")
+            .header("Accept", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        val response = executeRaw(request) ?: return@withLock null
+        if (response.code !in 200..299) {
+            token = null
+            tokenExpiresAt = 0L
+            return@withLock null
+        }
+        val newToken = runCatching {
+            JSONObject(response.body).optJSONObject("data")?.optString("token").orEmpty()
+        }.getOrDefault("")
+        if (newToken.isBlank()) {
+            token = null
+            tokenExpiresAt = 0L
+            return@withLock null
+        }
+        token = newToken
+        tokenExpiresAt = now + TOKEN_LIFETIME_MS
+        newToken
+    }
+
+    private suspend fun throttle() = throttleMutex.withLock {
+        val waitMs = MIN_REQUEST_INTERVAL_MS - (System.currentTimeMillis() - lastRequestAt)
+        if (waitMs > 0) delay(waitMs)
+        lastRequestAt = System.currentTimeMillis()
+    }
+
+    private suspend fun getObject(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        allowRetry: Boolean = true,
+    ): JSONObject? {
+        val bearer = ensureToken() ?: return null
+        throttle()
+        val url = ("$base$path").toHttpUrlOrNull()?.newBuilder()?.apply {
+            query.forEach { (key, value) -> addQueryParameter(key, value) }
+        }?.build() ?: return null
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $bearer")
+            .get()
+            .build()
+        val response = executeRaw(request) ?: return null
+        if (response.code == 401 && allowRetry) {
+            token = null
+            tokenExpiresAt = 0L
+            ensureToken(force = true)
+            return getObject(path, query, allowRetry = false)
+        }
+        if (response.code == 429 && allowRetry) {
+            val waitSeconds = (response.retryAfterSeconds.takeIf { it > 0 } ?: 2L).coerceAtMost(10L)
+            delay(waitSeconds * 1000L)
+            return getObject(path, query, allowRetry = false)
+        }
+        if (response.code !in 200..299) return null
+        return runCatching { JSONObject(response.body) }.getOrNull()
+    }
+
+    private suspend fun executeRaw(request: Request): HttpResult? = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(request).execute().use { response ->
+                HttpResult(
+                    code = response.code,
+                    body = response.body?.string().orEmpty(),
+                    retryAfterSeconds = response.header("Retry-After")?.toLongOrNull() ?: 0L,
+                )
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun search(query: String, type: MediaType): List<TvdbSearchResult> {
+        if (query.isBlank()) return emptyList()
+        val json = getObject(
+            path = "/search",
+            query = mapOf(
+                "query" to query.trim(),
+                "type" to if (type == MediaType.SERIES) "series" else "movie",
+            ),
+        ) ?: return emptyList()
+        return TvdbParser.parseSearch(json.toString())
+    }
+
+    suspend fun extended(type: MediaType, tvdbId: String): TvdbMediaMetadata? {
+        val path = if (type == MediaType.SERIES) {
+            "/series/$tvdbId/extended"
+        } else {
+            "/movies/$tvdbId/extended"
+        }
+        val json = getObject(path) ?: return null
+        return TvdbParser.parseExtended(json.toString(), type)
+    }
+
+    suspend fun episodes(seriesId: String): List<TvdbEpisodeInfo> {
+        val result = ArrayList<TvdbEpisodeInfo>()
+        var page = 0
+        while (page < MAX_EPISODE_PAGES) {
+            val json = getObject(
+                path = "/series/$seriesId/episodes/default",
+                query = mapOf("page" to page.toString()),
+            ) ?: break
+            val (episodes, hasNext) = TvdbParser.parseEpisodesPage(json.toString())
+            result += episodes
+            if (!hasNext) break
+            page++
+        }
+        return result.distinctBy { it.seasonNumber to it.number }
+            .sortedWith(compareBy<TvdbEpisodeInfo> { it.seasonNumber }.thenBy { it.number })
+    }
+
+    private companion object {
+        val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        const val TOKEN_LIFETIME_MS = 29L * 24 * 60 * 60 * 1000
+        const val RENEW_BEFORE_MS = 24L * 60 * 60 * 1000
+        const val MIN_REQUEST_INTERVAL_MS = 220L
+        const val MAX_EPISODE_PAGES = 10
+    }
+}

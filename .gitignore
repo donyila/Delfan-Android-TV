@@ -1,5 +1,6 @@
 # Gradle / Android
 .gradle/
+.kotlin/
 build/
 app/build/
 local.properties
@@ -19,3 +20,12 @@ captures/
 # OS / editor
 .DS_Store
 *.swp
+
+# Local design references
+/.refs/
+
+# Local TVDB credentials (never commit)
+/Tvdb_api.txt
+
+# Locally built release artifacts (uploaded as CI artifacts, not committed)
+/release/

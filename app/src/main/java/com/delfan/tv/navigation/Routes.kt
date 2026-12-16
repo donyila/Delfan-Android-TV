@@ -17,13 +17,18 @@ object Routes {
     const val DETAILS_PATTERN = "details/{id}"
     const val COLLECTION_PATTERN = "collection/{id}"
     const val GENRE_PATTERN = "genre/{id}"
-    const val PLAYER_PATTERN = "player/{id}?episodeId={episodeId}"
+    const val PLAYER_PATTERN = "player/{id}?episodeId={episodeId}&trailerUrl={trailerUrl}"
 
     fun details(id: String) = "details/$id"
     fun collection(id: String) = "collection/$id"
     fun genre(id: String) = "genre/$id"
-    fun player(id: String, episodeId: String? = null): String =
-        if (episodeId == null) "player/$id" else "player/$id?episodeId=${Uri.encode(episodeId)}"
+    fun player(id: String, episodeId: String? = null, trailerUrl: String? = null): String {
+        val params = buildList {
+            episodeId?.let { add("episodeId=${Uri.encode(it)}") }
+            trailerUrl?.let { add("trailerUrl=${Uri.encode(it)}") }
+        }
+        return if (params.isEmpty()) "player/$id" else "player/$id?${params.joinToString("&")}"
+    }
 
     val topLevel = setOf(HOME, MOVIES, SERIES, GENRES, COLLECTIONS, SEARCH, ACCOUNT, SETTINGS, SUPPORT)
 }

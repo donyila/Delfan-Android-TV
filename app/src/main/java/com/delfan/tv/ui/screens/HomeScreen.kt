@@ -1,32 +1,38 @@
 package com.delfan.tv.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,24 +41,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
+import coil.request.ImageRequest
 import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
+import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
-import com.delfan.tv.domain.model.label
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.components.BackdropArt
 import com.delfan.tv.ui.components.ContinueWatchingCard
 import com.delfan.tv.ui.components.ErrorPane
-import com.delfan.tv.ui.components.InfoBadge
 import com.delfan.tv.ui.components.LoadingPane
-import com.delfan.tv.ui.components.PosterArt
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.SectionRow
 import com.delfan.tv.ui.components.TvButton
@@ -73,6 +90,7 @@ fun HomeScreen(
     onOpenMovies: () -> Unit = {},
     onOpenSeries: () -> Unit = {},
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     var reload by remember { mutableStateOf(0) }
@@ -86,11 +104,12 @@ fun HomeScreen(
             home = state.data,
             progress = container.settings.watchProgress.collectAsStateWithLifecycle().value,
             mode = mode,
+            container = container,
             onOpenItem = onOpenItem,
-            onOpenSearch = onOpenSearch,
             onOpenMovies = onOpenMovies,
             onOpenSeries = onOpenSeries,
             onPlay = onPlay,
+            onPlayTrailer = onPlayTrailer,
         )
     }
 }
@@ -101,98 +120,160 @@ private fun HomeContentPane(
     home: HomeContent,
     progress: List<WatchProgress>,
     mode: DataMode,
+    container: AppContainer,
     onOpenItem: (MediaItem) -> Unit,
-    onOpenSearch: () -> Unit,
     onOpenMovies: () -> Unit,
     onOpenSeries: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
 ) {
     val hero = home.hero.firstOrNull()
-    val heroFocus = remember { FocusRequester() }
+    val enrichedHero by produceState<MediaItem?>(
+        initialValue = hero,
+        key1 = hero?.id,
+        key2 = mode,
+        key3 = hero?.originalTitle,
+    ) {
+        value = hero
+        if (hero != null) {
+            // The home list item only has the Persian title. Load its Delfan
+            // detail first so the original title is available for a safe TVDB match.
+            val detailed = runCatching { container.catalogFor(mode).item(hero.id) }.getOrNull() ?: hero
+            value = runCatching { container.tvdb.enrich(detailed) }.getOrDefault(detailed)
+        }
+    }
+    val heroItem = enrichedHero ?: hero
+    val heroProgress = heroItem?.let { item -> progress.firstOrNull { it.mediaId == item.id } }
+    val configuration = LocalConfiguration.current
+    val heroHeight = (configuration.screenHeightDp * 0.58f).coerceIn(300f, 720f).dp
+    val continueWidth = (configuration.screenWidthDp * 0.23f).coerceIn(200f, 420f).dp
 
-    LaunchedEffect(hero?.id) {
-        delay(200)
-        runCatching { heroFocus.requestFocus() }
+    val listState = rememberLazyListState()
+    val focusRequests = remember { mutableMapOf<String, FocusRequester>() }
+    val heroFocus = remember { FocusRequester() }
+    val itemsById = remember(home) {
+        (home.hero + home.rows.flatMap { it.items }).associateBy { it.id }
     }
 
-    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
+    // Restore the previously focused poster (or hero) after returning from details.
+    LaunchedEffect(Unit) {
+        delay(300)
+        val saved = container.homeFocusKey
+        val requester = if (!saved.isNullOrBlank()) focusRequests[saved] else null
+        runCatching { (requester ?: heroFocus).requestFocus() }
+    }
+    DisposableEffect(heroItem?.id) {
+        focusRequests["hero"] = heroFocus
+        onDispose { if (focusRequests["hero"] === heroFocus) focusRequests.remove("hero") }
+    }
+
+    CompositionLocalProvider(
+        LocalBringIntoViewSpec provides MinimalBringIntoViewSpec,
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+    ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 36.dp),
         ) {
-        if (hero != null) {
-            item(key = "hero") {
-                HeroBanner(
-                    item = hero,
-                    mode = mode,
-                    playFocus = heroFocus,
-                    onPlay = { onPlay(hero.id, null) },
-                    onDetails = { onOpenItem(hero) },
-                    onSearch = onOpenSearch,
-                )
-            }
-        }
-        if (progress.isNotEmpty()) {
-            item(key = "continue") {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "ادامه تماشا",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(start = 48.dp, end = 48.dp, top = 8.dp),
+            if (heroItem != null) {
+                item(key = "hero") {
+                    HeroBanner(
+                        item = heroItem,
+                        mode = mode,
+                        progress = heroProgress,
+                        heroHeight = heroHeight,
+                        playFocus = heroFocus,
+                        onPlayFocused = { container.homeFocusKey = "hero" },
+                        onPlay = {
+                            val episodeId = if (heroItem.type == MediaType.SERIES) {
+                                heroProgress?.episodeId
+                                    ?: heroItem.seasons.firstOrNull()?.episodes?.firstOrNull()?.id
+                            } else {
+                                heroProgress?.episodeId
+                            }
+                            onPlay(heroItem.id, episodeId)
+                        },
+                        onDetails = { onOpenItem(heroItem) },
+                        onPlayTrailer = { url -> onPlayTrailer(heroItem.id, url) },
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(progress, key = { it.mediaId + (it.episodeId ?: "") }) { p ->
-                            ContinueWatchingCard(
-                                progress = p,
-                                item = null,
-                                onClick = { onPlay(p.mediaId, p.episodeId) },
+                }
+            }
+
+            if (progress.isNotEmpty()) {
+                item(key = "continue") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 56.dp, end = 56.dp, top = 14.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "ادامه تماشا",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DelfanPalette.TextPrimary,
                             )
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 56.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(progress, key = { it.mediaId + (it.episodeId ?: "") }) { p ->
+                                val key = "continue:${p.mediaId}:${p.episodeId.orEmpty()}"
+                                val requester = remember(key) { FocusRequester() }
+                                DisposableEffect(key, requester) {
+                                    focusRequests[key] = requester
+                                    onDispose {
+                                        if (focusRequests[key] === requester) focusRequests.remove(key)
+                                    }
+                                }
+                                ContinueWatchingCard(
+                                    progress = p,
+                                    item = itemsById[p.mediaId],
+                                    onClick = { onPlay(p.mediaId, p.episodeId) },
+                                    widthDp = continueWidth,
+                                    focusRequester = requester,
+                                    onFocus = { container.homeFocusKey = key },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-        items(home.rows, key = { it.id }) { row ->
-            val seeAll: (() -> Unit)? = when (row.id) {
-                "new-movies", "all", "iran", "international", "nostalgia" -> onOpenMovies
-                "new-series", "updated-series" -> onOpenSeries
-                else -> null
-            }
-            SectionRow(
-                title = row.title,
-                items = row.items,
-                onItemClick = onOpenItem,
-                onSeeAll = seeAll,
-            )
-        }
-        if (home.rows.isEmpty()) {
-            item(key = "empty") {
-                Text(
-                    text = "سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DelfanPalette.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 48.dp, vertical = 24.dp),
+
+            items(home.rows, key = { it.id }) { row ->
+                val seeAll: (() -> Unit)? = when (row.id) {
+                    "new-movies", "all", "iran", "international", "nostalgia" -> onOpenMovies
+                    "new-series", "updated-series" -> onOpenSeries
+                    else -> null
+                }
+                SectionRow(
+                    title = row.title,
+                    items = row.items,
+                    onItemClick = onOpenItem,
+                    onSeeAll = seeAll,
+                    startPadding = 56,
+                    showTitle = false,
+                    focusKeyPrefix = "row:${row.id}",
+                    focusRequests = focusRequests,
+                    onItemFocused = { container.homeFocusKey = it },
                 )
             }
+
+            if (home.rows.isEmpty() && heroItem == null) {
+                item(key = "empty") {
+                    Text(
+                        text = "سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 56.dp, vertical = 24.dp),
+                    )
+                }
+            }
         }
-        item(key = "mode-note") {
-            Text(
-                text = if (mode == DataMode.REMOTE) {
-                    "این عنوان‌ها از سرور دلفان دریافت شده‌اند. در صورت خطای شبکه، از دکمه تلاش دوباره یا حالت نمونه استفاده کنید."
-                } else {
-                    "همه عنوان‌ها و توضیحات این حالت، داده نمونه هستند و از سرور دلفان دریافت نشده‌اند."
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextMuted,
-                modifier = Modifier.padding(horizontal = 48.dp, vertical = 16.dp),
-            )
-        }
-    }
     }
 }
 
@@ -200,112 +281,262 @@ private fun HomeContentPane(
 private fun HeroBanner(
     item: MediaItem,
     mode: DataMode,
+    progress: WatchProgress?,
+    heroHeight: androidx.compose.ui.unit.Dp,
     playFocus: FocusRequester,
+    onPlayFocused: () -> Unit,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
-    onSearch: () -> Unit,
+    onPlayTrailer: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val overview = item.description.ifBlank { item.tvdbOverview.orEmpty() }
+    val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
+    val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
+    val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
+    val rating = item.contentRating?.takeIf { it.isNotBlank() }
+    val runtime = if (item.type == MediaType.MOVIE) {
+        (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
+    } else null
+    val seasonCount = if (item.type == MediaType.SERIES) {
+        item.seasons.size.takeIf { it > 0 } ?: item.tvdbSeasonCount
+    } else null
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(286.dp)
-            .padding(horizontal = 32.dp, vertical = 16.dp)
-            .clip(RoundedCornerShape(18.dp)),
+            .height(heroHeight)
+            .background(Color.Black),
     ) {
-        PosterArt(
+        BackdropArt(
             item = item,
-            title = item.title,
-            aspectRatio = 16f / 9f,
             modifier = Modifier.fillMaxSize(),
         )
+        // Dark gradient on the left for text readability, plus a bottom fade.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(
-                            DelfanPalette.Background.copy(alpha = 0.96f),
-                            DelfanPalette.Background.copy(alpha = 0.78f),
-                            Color.Transparent,
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.96f),
+                            0.34f to Color.Black.copy(alpha = 0.80f),
+                            0.62f to Color.Black.copy(alpha = 0.28f),
+                            1.0f to Color.Transparent,
                         )
                     )
-                )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.25f),
+                            0.58f to Color.Transparent,
+                            0.86f to DelfanPalette.Background.copy(alpha = 0.72f),
+                            1.0f to DelfanPalette.Background,
+                        )
+                    )
+                ),
         )
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 28.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                .padding(start = 64.dp, end = 64.dp, top = 18.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-            ) {
-                InfoBadge(text = "ویژه دلفان", color = DelfanPalette.Accent)
-                InfoBadge(
-                    text = if (item.isSample) "داده نمونه" else "سرور دلفان",
-                    color = if (item.isSample) DelfanPalette.Warning else DelfanPalette.Good,
-                )
-                InfoBadge(text = item.type.label, color = DelfanPalette.BlueBright)
-            }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.displayLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = item.year.toPersianDigits(),
+                    text = if (item.type == MediaType.SERIES) "سریال" else "فیلم",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = DelfanPalette.Accent,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "دلفان",
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.TextSecondary,
                 )
-                Text("•", color = DelfanPalette.TextMuted)
-                Text(
-                    text = "امتیاز IMDb ${formatImdb(item.imdb)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = DelfanPalette.Gold,
-                )
-                item.durationMinutes?.let {
-                    Text("•", color = DelfanPalette.TextMuted)
+                if (mode == DataMode.SAMPLE || item.isSample) {
+                    MetaTag("داده نمونه")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .height(logoHeight)
+                    .widthIn(max = 460.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (!item.logoUrl.isNullOrBlank()) {
+                    SubcomposeAsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(item.logoUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(logoHeight).widthIn(max = 460.dp),
+                        loading = {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        error = {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.displayLarge,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        success = { SubcomposeAsyncImageContent() },
+                    )
+                } else {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.displayLarge,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (year != null) {
+                    Text(
+                        text = year,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
+                if (rating != null) {
+                    MetaTag(if (rating.all { it.isDigit() }) "${rating.toPersianDigits()}+" else rating)
+                }
+                runtime?.let {
                     Text(
                         text = formatMinutes(it),
                         style = MaterialTheme.typography.labelLarge,
                         color = DelfanPalette.TextSecondary,
                     )
                 }
+                seasonCount?.takeIf { it > 0 }?.let {
+                    Text(
+                        text = "${it.toPersianDigits()} فصل",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
+                item.imdb?.takeIf { it > 0 }?.let {
+                    ImdbBadge(it)
+                }
+                item.status?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DelfanPalette.Good,
+                    )
+                }
             }
-            if (item.description.isNotBlank()) {
+            if (overview.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = item.description,
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = overview,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DelfanPalette.TextPrimary.copy(alpha = 0.9f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(0.72f),
+                    modifier = Modifier.widthIn(max = 620.dp),
                 )
             }
+            Spacer(Modifier.height(10.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvButton(
-                    text = "پخش",
+                    text = if (progress != null) "ادامه پخش" else "پخش",
                     onClick = onPlay,
                     style = TvButtonStyle.Primary,
                     icon = Icons.Filled.PlayArrow,
                     focusRequester = playFocus,
+                    onFocus = onPlayFocused,
                 )
-                TvButton(text = "جزئیات بیشتر", onClick = onDetails)
                 TvButton(
-                    text = "جستجو",
-                    onClick = onSearch,
-                    style = TvButtonStyle.Ghost,
-                    icon = Icons.Filled.Search,
+                    text = "جزئیات بیشتر",
+                    onClick = onDetails,
+                    style = TvButtonStyle.Secondary,
+                    icon = Icons.Filled.Info,
                 )
+                if (trailerUrl != null) {
+                    TvButton(
+                        text = "تماشای تیزر",
+                        onClick = { onPlayTrailer(trailerUrl) },
+                        style = TvButtonStyle.Ghost,
+                        icon = Icons.Filled.PlayArrow,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun MetaTag(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.12f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = DelfanPalette.TextPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ImdbBadge(rating: Double) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(DelfanPalette.Gold)
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = "IMDb",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.Black,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+            )
+        }
+        Text(
+            text = formatImdb(rating),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }

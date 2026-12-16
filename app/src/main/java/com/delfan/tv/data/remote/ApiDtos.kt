@@ -59,6 +59,70 @@ data class ApiError(val stateAll: Boolean, val message: String)
 
 object DtoParser {
 
+    data class DescriptionMeta(
+        val originalTitle: String? = null,
+        val genres: List<String> = emptyList(),
+        val countries: List<String> = emptyList(),
+        val contentRating: String? = null,
+        val cast: List<String> = emptyList(),
+        val directors: List<String> = emptyList(),
+        val summary: String? = null,
+    )
+
+    /**
+     * Delfan detail descriptions mix labelled metadata (original title, genres,
+     * country, age rating, cast, directors) with the story summary. Extract the
+     * labelled values so the UI can show clean metadata and a clean overview.
+     */
+    fun parseDescription(raw: String): DescriptionMeta {
+        val cleaned = cleanDescription(raw)
+        val lines = cleaned.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        var originalTitle: String? = null
+        var genres: List<String> = emptyList()
+        var countries: List<String> = emptyList()
+        var contentRating: String? = null
+        var cast: List<String> = emptyList()
+        var directors: List<String> = emptyList()
+        var summary: String? = null
+        val labelRegex = Regex("^([^:：]{1,40})[:：]\\s*(.*)$")
+        for ((index, line) in lines.withIndex()) {
+            val match = labelRegex.find(line) ?: continue
+            val label = match.groupValues[1]
+                .replace("\u200c", " ")
+                .replace('ي', 'ی')
+                .replace('ك', 'ک')
+                .trim()
+            val value = match.groupValues[2].trim()
+            when {
+                label == "نام اصلی" -> if (originalTitle == null) {
+                    originalTitle = value.takeIf { it.isNotBlank() }
+                }
+                label.startsWith("ژانر") -> if (genres.isEmpty()) genres = splitMetaList(value)
+                label == "محصول" -> if (countries.isEmpty()) countries = parseCountries(value)
+                label.startsWith("رده سنی") -> if (contentRating == null) {
+                    contentRating = value.takeIf { it.isNotBlank() }
+                }
+                label == "بازیگران" || label == "ستارگان" -> if (cast.isEmpty()) cast = splitMetaList(value)
+                label == "کارگردان" -> if (directors.isEmpty()) directors = splitMetaList(value)
+                label.startsWith("خلاصه داستان") -> if (summary == null) {
+                    val rest = lines.drop(index).joinToString("\n")
+                    summary = rest.substringAfter(':').substringAfter('：').trim().takeIf { it.isNotBlank() }
+                }
+            }
+        }
+        return DescriptionMeta(originalTitle, genres, countries, contentRating, cast, directors, summary)
+    }
+
+    private fun splitMetaList(value: String): List<String> =
+        value.split(Regex("[,،/]|\\s+-\\s+"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+    private fun parseCountries(value: String): List<String> {
+        val withoutYear = value.replace(Regex("^\\d{4}\\s*"), "").trim()
+        return splitMetaList(withoutYear)
+    }
+
     fun bootstrap(raw: String): BootstrapDto {
         val root = JsonSupport.parseObject(raw)
         val infos = firstInfo(root)
@@ -134,6 +198,9 @@ object DtoParser {
             posterUrl = obj.stringOrNull("poster_url") ?: obj.stringOrNull("thumbnail_url"),
             artworkUrl = obj.stringOrNull("thumbnail_url") ?: obj.stringOrNull("poster_url"),
             isSample = false,
+            originalTitle = obj.stringOrNull("original_title") ?: obj.stringOrNull("original_name"),
+            contentRating = obj.stringOrNull("content_rating") ?: obj.stringOrNull("age_rating"),
+            tvdbId = obj.stringOrNull("tvdb_id"),
         )
     }
 
@@ -235,6 +302,14 @@ object DtoParser {
         val linksArray = det.array("download_link")
         val streams = ArrayList<StreamOption>()
         val seasons = ArrayList<Season>()
+        val rawDescription = det.string("description")
+        val meta = parseDescription(rawDescription)
+        val cleanedDescription = meta.summary ?: cleanDescription(rawDescription)
+        val apiCast = castList(root.array("casts"))
+        val mergedCast = (apiCast.map { it.name } + meta.cast + meta.directors)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
 
         if (type == MediaType.SERIES) {
             for (i in 0 until linksArray.length()) {
@@ -272,17 +347,17 @@ object DtoParser {
                     episodes = episodes,
                 )
             }
-            val cast = castList(root.array("casts"))
             val item = MediaItem(
                 id = id,
                 title = det.string("title").ifBlank { "بدون عنوان" },
+                originalTitle = meta.originalTitle,
                 type = type,
                 year = det.intOrNull("year") ?: 0,
                 imdb = det.doubleOrNull("imdb_rating"),
-                genres = emptyList(),
-                countries = emptyList(),
-                description = cleanDescription(det.string("description")),
-                cast = cast.map { it.name },
+                genres = meta.genres,
+                countries = meta.countries,
+                description = cleanedDescription,
+                cast = mergedCast,
                 seasons = seasons,
                 streams = emptyList(),
                 status = det.string("state_serie").ifBlank { null },
@@ -294,20 +369,24 @@ object DtoParser {
                 stateDownload = stateDownload,
                 isFavorite = det.string("fav") == "T",
                 isSample = false,
+                contentRating = meta.contentRating,
+                tvdbId = det.stringOrNull("tvdb_id"),
             )
-            return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), cast)
+            return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), apiCast)
         }
 
         val options = parseStreamLinks(linksArray, statePlay, stateDownload)
-        val cast = castList(root.array("casts"))
         val item = MediaItem(
             id = id,
             title = det.string("title").ifBlank { "بدون عنوان" },
+            originalTitle = meta.originalTitle,
             type = MediaType.MOVIE,
             year = det.intOrNull("year") ?: 0,
             imdb = det.doubleOrNull("imdb_rating"),
-            description = cleanDescription(det.string("description")),
-            cast = cast.map { it.name },
+            genres = meta.genres,
+            countries = meta.countries,
+            description = cleanedDescription,
+            cast = mergedCast,
             streams = options,
             dubbing = det.string("is_duble").takeIf { it.length > 1 },
             posterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
@@ -317,8 +396,10 @@ object DtoParser {
             stateDownload = stateDownload,
             isFavorite = det.string("fav") == "T",
             isSample = false,
+            contentRating = meta.contentRating,
+            tvdbId = det.stringOrNull("tvdb_id"),
         )
-        return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), cast)
+        return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), apiCast)
     }
 
     private fun parseEpisodeNumber(name: String): Int? {

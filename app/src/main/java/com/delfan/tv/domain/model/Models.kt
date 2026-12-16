@@ -77,6 +77,17 @@ data class MediaItem(
     val isFavorite: Boolean = false,
     /** True only for locally bundled demonstration data. */
     val isSample: Boolean = true,
+    // TVDB enrichment. Delfan remains the source of truth for playback and streams.
+    val logoUrl: String? = null,
+    val backdropUrl: String? = null,
+    val contentRating: String? = null,
+    val tvdbId: String? = null,
+    val tvdbOverview: String? = null,
+    val tvdbGenres: List<String> = emptyList(),
+    val tvdbCountries: List<String> = emptyList(),
+    val tvdbActors: List<String> = emptyList(),
+    val tvdbSeasonCount: Int? = null,
+    val tvdbRuntimeMinutes: Int? = null,
 )
 
 data class Genre(val id: String, val title: String)
@@ -125,5 +136,5 @@ data class WatchProgress(
     val fraction: Float
         get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val episodeNumber: Int?
-        get() = episodeId?.substringAfterLast('-')?.toIntOrNull()
+        get() = Regex("-e(\\d+)$").find(episodeId.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull()
 }

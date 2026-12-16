@@ -27,6 +27,9 @@ class DelfanRemoteRepository(
 
     private val detailCache = ConcurrentHashMap<String, DetailResult>()
 
+    @Volatile
+    private var homeCache: Pair<Long, HomeContent>? = null
+
     private suspend fun api(
         file: String,
         action: String,
@@ -46,8 +49,13 @@ class DelfanRemoteRepository(
     }
 
     override suspend fun home(): HomeContent {
+        val cached = homeCache
+        val now = System.currentTimeMillis()
+        if (cached != null && now - cached.first < HOME_CACHE_TTL_MS) return cached.second
         val obj = api(DelfanProtocol.FILE_VIDEOS, "vitrin")
-        return withContext(Dispatchers.Default) { DtoParser.home(obj.toString()) }
+        val content = withContext(Dispatchers.Default) { DtoParser.home(obj.toString()) }
+        homeCache = now to content
+        return content
     }
 
     override suspend fun allMovies(): List<MediaItem> = moviesPage(1).items
@@ -238,5 +246,9 @@ class DelfanRemoteRepository(
             }
             DtoParser.mediaList(array)
         }
+    }
+
+    private companion object {
+        const val HOME_CACHE_TTL_MS = 60_000L
     }
 }

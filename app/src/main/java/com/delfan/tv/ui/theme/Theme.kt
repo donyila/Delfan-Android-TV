@@ -17,24 +17,26 @@ import com.delfan.tv.R
  * (#01579b primary blue, #29b6f6 / #4bc6fd accents, dark surfaces for night mode).
  */
 object DelfanPalette {
-    val Background = Color(0xFF070B12)
-    val BackgroundSoft = Color(0xFF0D1422)
-    val Surface = Color(0xFF131C2B)
-    val SurfaceFocused = Color(0xFF1E2C42)
-    val SurfaceHigh = Color(0xFF223149)
-    val Blue = Color(0xFF01579B)
-    val BlueDeep = Color(0xFF013C6E)
-    val BlueBright = Color(0xFF29B6F6)
-    val Accent = Color(0xFF4BC6FD)
-    val TextPrimary = Color(0xFFF4F7FB)
-    val TextSecondary = Color(0xFFA9B6C9)
-    val TextMuted = Color(0xFF74839A)
-    val Divider = Color(0xFF1F2C40)
-    val Gold = Color(0xFFFFC857)
-    val Good = Color(0xFF4CD98A)
+    // Cinematic dark palette with a restrained red accent (v1.1 redesign).
+    val Background = Color(0xFF0B0B0B)
+    val BackgroundSoft = Color(0xFF141414)
+    val Surface = Color(0xFF181818)
+    val SurfaceFocused = Color(0xFF2A2A2A)
+    val SurfaceHigh = Color(0xFF242424)
+    val Blue = Color(0xFFE50914)
+    val BlueDeep = Color(0xFF8E0008)
+    val BlueBright = Color(0xFFFF3B30)
+    val Accent = Color(0xFFFF3B30)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFB3B3B3)
+    val TextMuted = Color(0xFF8A8A8A)
+    val Divider = Color(0xFF2E2E2E)
+    val Gold = Color(0xFFF5C518)
+    val Good = Color(0xFF46D369)
     val Warning = Color(0xFFFFB74D)
-    val Danger = Color(0xFFFF6B6B)
-    val FocusGlow = Color(0x664BC6FD)
+    val Danger = Color(0xFFE50914)
+    val FocusGlow = Color(0x66FF3B30)
+    val Scrim = Color(0xFF000000)
 }
 
 val VazirFamily = FontFamily(Font(R.font.vazir_regular, FontWeight.Normal))
@@ -42,31 +44,31 @@ val VazirFamily = FontFamily(Font(R.font.vazir_regular, FontWeight.Normal))
 private val DelfanTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 42.sp, lineHeight = 54.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 48.sp, lineHeight = 60.sp, color = DelfanPalette.TextPrimary,
     ),
     headlineLarge = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 32.sp, lineHeight = 44.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 36.sp, lineHeight = 48.sp, color = DelfanPalette.TextPrimary,
     ),
     headlineMedium = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 26.sp, lineHeight = 38.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 28.sp, lineHeight = 40.sp, color = DelfanPalette.TextPrimary,
     ),
     titleLarge = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 22.sp, lineHeight = 34.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 24.sp, lineHeight = 36.sp, color = DelfanPalette.TextPrimary,
     ),
     titleMedium = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 18.sp, lineHeight = 28.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 19.sp, lineHeight = 30.sp, color = DelfanPalette.TextPrimary,
     ),
     bodyLarge = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Normal,
-        fontSize = 17.sp, lineHeight = 30.sp, color = DelfanPalette.TextPrimary,
+        fontSize = 18.sp, lineHeight = 32.sp, color = DelfanPalette.TextPrimary,
     ),
     bodyMedium = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Normal,
-        fontSize = 15.sp, lineHeight = 26.sp, color = DelfanPalette.TextSecondary,
+        fontSize = 16.sp, lineHeight = 28.sp, color = DelfanPalette.TextSecondary,
     ),
     labelLarge = TextStyle(
         fontFamily = VazirFamily, fontWeight = FontWeight.Bold,

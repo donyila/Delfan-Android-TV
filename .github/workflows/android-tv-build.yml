@@ -2,9 +2,9 @@ name: Android TV Build
 
 on:
   push:
-    branches: [ "tv-rebuild", "main", "tv-api-integration" ]
+    branches: [ "tv-rebuild", "main", "tv-api-integration", "pre-v1.1" ]
   pull_request:
-    branches: [ "tv-rebuild", "main", "tv-api-integration" ]
+    branches: [ "tv-rebuild", "main", "tv-api-integration", "pre-v1.1" ]
   workflow_dispatch:
 
 concurrency:
@@ -55,19 +55,27 @@ jobs:
         uses: gradle/actions/wrapper-validation@v4
 
       - name: Run unit tests and build debug APK
+        env:
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+          TVDB_PIN: ${{ secrets.TVDB_PIN }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK and TV manifest
+      - name: Verify APK, TV manifest, and prepare v1.1 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
+          mkdir -p release
+          cp "$APK" release/Delfan-Android-TV-v1.1.apk
+          sha256sum release/Delfan-Android-TV-v1.1.apk | tee release/Delfan-Android-TV-v1.1.apk.sha256
 
-      - name: Upload debug APK
+      - name: Upload Delfan Android TV v1.1 APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: delfan-tv-v1.1-apk
+          path: |
+            release/Delfan-Android-TV-v1.1.apk
+            release/Delfan-Android-TV-v1.1.apk.sha256
           if-no-files-found: error
 
   build-release:
@@ -111,6 +119,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build release APK
+        env:
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+          TVDB_PIN: ${{ secrets.TVDB_PIN }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Sign release APK (optional)
