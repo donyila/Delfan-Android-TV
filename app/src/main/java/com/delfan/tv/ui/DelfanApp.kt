@@ -118,6 +118,8 @@ fun DelfanApp() {
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                     onOpenSearch = { navController.navigateTopLevel(Routes.SEARCH) },
                     onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
+                    onOpenMovies = { navController.navigateTopLevel(Routes.MOVIES) },
+                    onOpenSeries = { navController.navigateTopLevel(Routes.SERIES) },
                     onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
                 )
             }

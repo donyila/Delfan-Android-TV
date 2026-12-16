@@ -21,6 +21,10 @@ interface DelfanRepository {
     suspend fun home(): HomeContent
     suspend fun allMovies(): List<MediaItem>
     suspend fun allSeries(): List<MediaItem>
+    suspend fun moviesPage(page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
+    suspend fun seriesPage(page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
+    suspend fun byGenrePage(genreId: String, page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
+    suspend fun searchPage(query: String, page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
     suspend fun genres(): List<Genre>
     suspend fun collections(): List<Collection>
     suspend fun collection(id: String): Collection?

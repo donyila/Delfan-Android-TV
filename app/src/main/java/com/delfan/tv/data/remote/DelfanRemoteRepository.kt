@@ -50,11 +50,11 @@ class DelfanRemoteRepository(
         return withContext(Dispatchers.Default) { DtoParser.home(obj.toString()) }
     }
 
-    override suspend fun allMovies(): List<MediaItem> = listPage("movie")
+    override suspend fun allMovies(): List<MediaItem> = moviesPage(1).items
 
-    override suspend fun allSeries(): List<MediaItem> = listPage("serie")
+    override suspend fun allSeries(): List<MediaItem> = seriesPage(1).items
 
-    private suspend fun listPage(kind: String, page: Int = 1): List<MediaItem> {
+    override suspend fun moviesPage(page: Int): com.delfan.tv.domain.model.PageResult<MediaItem> {
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "movie_list",
@@ -63,11 +63,33 @@ class DelfanRemoteRepository(
                 "select_dub" to "",
                 "unselected_genres" to "",
                 "unselected_countryes" to "",
-                "is_movie" to kind,
+                "is_movie" to "movie",
             ),
             page = page,
         )
-        return DtoParser.mediaList(obj.array("all"))
+        val items = DtoParser.mediaList(obj.array("all"))
+        val total = obj.optString("total_page").toIntOrNull() ?: 1
+        val hasMore = page < total && items.isNotEmpty()
+        return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
+    }
+
+    override suspend fun seriesPage(page: Int): com.delfan.tv.domain.model.PageResult<MediaItem> {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "movie_list",
+            params = listOf(
+                "c" to "2",
+                "select_dub" to "",
+                "unselected_genres" to "",
+                "unselected_countryes" to "",
+                "is_movie" to "serie",
+            ),
+            page = page,
+        )
+        val items = DtoParser.mediaList(obj.array("all"))
+        val total = obj.optString("total_page").toIntOrNull() ?: 1
+        val hasMore = page < total && items.isNotEmpty()
+        return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
 
     override suspend fun genres(): List<Genre> {
@@ -110,32 +132,62 @@ class DelfanRemoteRepository(
         return playbackDetail(mediaId)?.related.orEmpty()
     }
 
-    override suspend fun byGenre(genreId: String): List<MediaItem> = filterSearch(genre = genreId, query = "")
+    override suspend fun byGenre(genreId: String): List<MediaItem> = byGenrePage(genreId, 1).items
 
-    override suspend fun search(query: String): List<MediaItem> {
-        if (query.isBlank()) return emptyList()
-        return filterSearch(genre = "", query = query.trim())
-    }
-
-    private suspend fun filterSearch(genre: String, query: String): List<MediaItem> {
+    override suspend fun byGenrePage(genreId: String, page: Int): com.delfan.tv.domain.model.PageResult<MediaItem> {
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "filter_search",
             params = listOf(
                 "type" to "",
                 "dub" to "",
-                "genre" to genre,
+                "genre" to genreId,
                 "country" to "",
                 "imdb" to "",
                 "sort_by" to "",
                 "year_from" to "",
                 "year_to" to "",
                 "StateSerie" to "",
-                "search_text" to query,
+                "search_text" to "",
             ),
-            page = 1,
+            page = page,
         )
-        return DtoParser.mediaList(obj.array("all"))
+        val items = DtoParser.mediaList(obj.array("all"))
+        val isEndRaw = obj.optString("is_end")
+        val isEnd = isEndRaw == "1" || isEndRaw.equals("true", ignoreCase = true)
+        val hasMore = !isEnd && items.isNotEmpty()
+        return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
+    }
+
+    override suspend fun search(query: String): List<MediaItem> {
+        if (query.isBlank()) return emptyList()
+        return searchPage(query, 1).items
+    }
+
+    override suspend fun searchPage(query: String, page: Int): com.delfan.tv.domain.model.PageResult<MediaItem> {
+        if (query.isBlank()) return com.delfan.tv.domain.model.PageResult(emptyList(), page, false)
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "filter_search",
+            params = listOf(
+                "type" to "",
+                "dub" to "",
+                "genre" to "",
+                "country" to "",
+                "imdb" to "",
+                "sort_by" to "",
+                "year_from" to "",
+                "year_to" to "",
+                "StateSerie" to "",
+                "search_text" to query.trim(),
+            ),
+            page = page,
+        )
+        val items = DtoParser.mediaList(obj.array("all"))
+        val isEndRaw = obj.optString("is_end")
+        val isEnd = isEndRaw == "1" || isEndRaw.equals("true", ignoreCase = true)
+        val hasMore = !isEnd && items.isNotEmpty()
+        return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
 
     override suspend fun cast(): List<CastMember> {

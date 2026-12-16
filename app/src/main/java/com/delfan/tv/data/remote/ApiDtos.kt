@@ -306,7 +306,7 @@ object DtoParser {
             type = MediaType.MOVIE,
             year = det.intOrNull("year") ?: 0,
             imdb = det.doubleOrNull("imdb_rating"),
-            description = det.string("description"),
+            description = cleanDescription(det.string("description")),
             cast = cast.map { it.name },
             streams = options,
             dubbing = det.string("is_duble").takeIf { it.length > 1 },
@@ -396,18 +396,43 @@ object DtoParser {
             if (iran.isNotEmpty()) add(ContentRow("iran", "فیلم و سریال ایرانی", iran))
             if (nasnal.isNotEmpty()) add(ContentRow("international", "فیلم و سریال خارجی", nasnal))
             if (nostalgy.isNotEmpty()) add(ContentRow("nostalgia", "نوستالژی", nostalgy))
+            if (vige.isNotEmpty()) add(ContentRow("vige", "ویژه‌های دلفان", vige))
         }
         val hero = (vige + newMovies + newSeries + all).distinctBy { it.id }.take(6)
         return HomeContent(hero, rows)
     }
 
-    private fun cleanDescription(raw: String): String = raw
-        .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("(?i)</p>"), "\n")
-        .replace(Regex("<[^>]+>"), "")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .trim()
+    fun cleanDescription(raw: String): String {
+        var text = raw
+        text = Regex("(?i)<br\\s*/?>").replace(text, "\n")
+        text = Regex("(?i)</p>").replace(text, "\n")
+        text = Regex("(?i)</div>").replace(text, "\n")
+        text = Regex("(?i)</li>").replace(text, "\n")
+        text = Regex("(?i)<li[^>]*>").replace(text, "• ")
+        text = Regex("<[^>]+>").replace(text, "")
+        text = decodeEntities(text)
+        text = text.replace("\r\n", "\n").replace('\r', '\n')
+        text = Regex("\n{3,}").replace(text, "\n\n")
+        text = text.lines().joinToString("\n") { it.trim() }
+        return text.trim()
+    }
+
+    private fun decodeEntities(text: String): String {
+        val named = mapOf(
+            "&nbsp;" to " ", "&amp;" to "&", "&quot;" to "\"",
+            "&#39;" to "'", "&lt;" to "<", "&gt;" to ">",
+            "&apos;" to "'",
+        )
+        var result = text
+        named.forEach { (k, v) -> result = result.replace(k, v, ignoreCase = true) }
+        result = Regex("&#(\\d+);").replace(result) { m ->
+            m.groupValues[1].toIntOrNull()?.let { code -> if (code in 0..0x10FFFF) code.toChar().toString() else m.value } ?: m.value
+        }
+        result = Regex("&#x([0-9a-fA-F]+);").replace(result) { m ->
+            m.groupValues[1].toIntOrNull(16)?.let { code -> if (code in 0..0x10FFFF) code.toChar().toString() else m.value } ?: m.value
+        }
+        return result
+    }
 
     private fun Int.toPersianDigitsSimple(): String = toString().map {
         if (it in '0'..'9') '۰' + (it - '0') else it

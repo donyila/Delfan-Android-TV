@@ -315,14 +315,6 @@ private fun DetailContent(
                         color = DelfanPalette.Accent,
                     )
                 }
-                if (mode == DataMode.REMOTE && !item.statePlay) {
-                    Text(
-                        text = "پخش آنلاین برای این عنوان با وضعیت حساب فعلی غیرفعال است (StatePlay=F). " +
-                            "این برنامه محدودیت سرور را دور نمی‌زند.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DelfanPalette.Warning,
-                    )
-                }
                 if (item.description.isNotBlank()) {
                     Text(text = "داستان", style = MaterialTheme.typography.titleMedium)
                     Text(

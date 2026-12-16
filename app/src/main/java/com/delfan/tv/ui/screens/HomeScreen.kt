@@ -63,6 +63,8 @@ fun HomeScreen(
     onOpenItem: (MediaItem) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenCollection: (Collection) -> Unit,
+    onOpenMovies: () -> Unit = {},
+    onOpenSeries: () -> Unit = {},
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
@@ -79,6 +81,8 @@ fun HomeScreen(
             mode = mode,
             onOpenItem = onOpenItem,
             onOpenSearch = onOpenSearch,
+            onOpenMovies = onOpenMovies,
+            onOpenSeries = onOpenSeries,
             onPlay = onPlay,
         )
     }
@@ -91,6 +95,8 @@ private fun HomeContentPane(
     mode: DataMode,
     onOpenItem: (MediaItem) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenMovies: () -> Unit,
+    onOpenSeries: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
 ) {
     val hero = home.hero.firstOrNull()
@@ -143,11 +149,16 @@ private fun HomeContentPane(
             }
         }
         items(home.rows, key = { it.id }) { row ->
+            val seeAll: (() -> Unit)? = when (row.id) {
+                "new-movies", "all", "iran", "international", "nostalgia", "vige" -> onOpenMovies
+                "new-series", "updated-series" -> onOpenSeries
+                else -> null
+            }
             SectionRow(
                 title = row.title,
                 items = row.items,
                 onItemClick = onOpenItem,
-                onSeeAll = null,
+                onSeeAll = seeAll,
             )
         }
         if (home.rows.isEmpty()) {

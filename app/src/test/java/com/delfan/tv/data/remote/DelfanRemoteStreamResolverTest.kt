@@ -73,4 +73,31 @@ class DelfanRemoteStreamResolverTest {
         assertTrue(result.isSuccess)
         assertEquals("http://play/ep1", (result.getOrNull() as com.delfan.tv.domain.repository.StreamSource.Remote).url)
     }
+
+    @Test
+    fun twoQualityIdsResolveToDifferentUrls() = runBlocking {
+        val raw = """
+            {
+              "state_all":"T","q1":"1","q2":"2","tx_size":"1",
+              "detiles":[{
+                "id":1,"title":"تست","is_movie":"1","StatePlay":"F","StateDownload":"T",
+                "year":"2025","imdb_rating":"7.0","poster_url":"http://img/p.jpg","thumbnail_url":"http://img/t.jpg",
+                "description":"desc",
+                "download_link":[
+                  {"id":1,"name":"480p","link":"http://play/q480","end":"","subtitle":"","video_size":"100","BtnPlayOnline":"TFF","BtnDownloaderInner":"FTF"},
+                  {"id":2,"name":"720p","link":"http://play/q720","end":"","subtitle":"","video_size":"200","BtnPlayOnline":"TFF","BtnDownloaderInner":"FTF"}
+                ]
+              }],
+              "comments":"[]","casts":"[]","related_movie":"[]"
+            }
+        """.trimIndent()
+        val detail = DtoParser.detail(raw)!!
+        val resolver = DelfanRemoteStreamResolver { detail }
+        val r1 = resolver.resolve("1", null, "1")
+        val r2 = resolver.resolve("1", null, "2")
+        assertTrue(r1.isSuccess)
+        assertTrue(r2.isSuccess)
+        assertEquals("http://play/q480", (r1.getOrNull() as com.delfan.tv.domain.repository.StreamSource.Remote).url)
+        assertEquals("http://play/q720", (r2.getOrNull() as com.delfan.tv.domain.repository.StreamSource.Remote).url)
+    }
 }

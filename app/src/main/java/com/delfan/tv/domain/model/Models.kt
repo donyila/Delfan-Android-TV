@@ -105,6 +105,13 @@ data class HomeContent(
 
 data class NewsItem(val id: String, val title: String, val body: String, val date: String)
 
+/** A single page of catalogue results plus whether more pages are available. */
+data class PageResult<T>(
+    val items: List<T>,
+    val page: Int,
+    val hasMore: Boolean,
+)
+
 /** Locally stored playback position (original app kept "آخرین بازدید ها"). */
 data class WatchProgress(
     val mediaId: String,

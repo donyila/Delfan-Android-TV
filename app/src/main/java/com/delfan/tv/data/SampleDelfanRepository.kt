@@ -6,6 +6,7 @@ import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.NewsItem
+import com.delfan.tv.domain.model.PageResult
 import com.delfan.tv.domain.repository.DelfanRepository
 
 /** Offline repository backed by [SampleData]. Explicit fallback, never shown as server data. */
@@ -35,6 +36,27 @@ class SampleDelfanRepository : DelfanRepository {
 
     override suspend fun byGenre(genreId: String): List<MediaItem> =
         everything.filter { genreId in it.genres }
+
+    override suspend fun moviesPage(page: Int): PageResult<MediaItem> =
+        PageResult(SampleData.movies, page, false)
+
+    override suspend fun seriesPage(page: Int): PageResult<MediaItem> =
+        PageResult(SampleData.series, page, false)
+
+    override suspend fun byGenrePage(genreId: String, page: Int): PageResult<MediaItem> =
+        PageResult(everything.filter { genreId in it.genres }, page, false)
+
+    override suspend fun searchPage(query: String, page: Int): PageResult<MediaItem> {
+        val q = normalize(query)
+        if (q.isEmpty()) return PageResult(emptyList(), page, false)
+        return PageResult(everything.filter { item ->
+            normalize(item.title).contains(q) ||
+                normalize(item.originalTitle.orEmpty()).contains(q) ||
+                item.genres.any { normalize(SampleData.genres.firstOrNull { g -> g.id == it }?.title.orEmpty()).contains(q) } ||
+                item.cast.any { normalize(it).contains(q) } ||
+                item.year.toString().contains(q)
+        }, page, false)
+    }
 
     override suspend fun cast(): List<CastMember> = SampleData.cast
 

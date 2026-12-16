@@ -170,6 +170,18 @@ class DtoParsingTest {
         }
     }
 
+    @Test
+    fun cleanDescriptionConvertsHtmlAndEntities() {
+        val raw = "نام اصلی : Marsupilami<br>محصول : 2025<br />&nbsp;&amp; &quot;ok&quot; &#39;x&#39; &#65;"
+        val cleaned = DtoParser.cleanDescription(raw)
+        assertTrue(cleaned.contains("\n"))
+        assertFalse(cleaned.contains("<br"))
+        assertTrue(cleaned.contains("&"))
+        assertTrue(cleaned.contains("\"ok\""))
+        assertTrue(cleaned.contains("'x'"))
+        assertTrue(cleaned.contains("A"))
+    }
+
     private fun movieDetailJson(statePlay: String, btnOnline: String, subtitle: String): String = """
         {
           "state_all":"T","q1":"1","q2":"2","tx_size":"1",
