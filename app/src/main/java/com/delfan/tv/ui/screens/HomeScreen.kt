@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
@@ -57,6 +61,9 @@ import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
 @Composable
 fun HomeScreen(
     container: AppContainer,
@@ -88,6 +95,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeContentPane(
     home: HomeContent,
@@ -107,12 +115,13 @@ private fun HomeContentPane(
         runCatching { heroFocus.requestFocus() }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DelfanPalette.Background),
-        contentPadding = PaddingValues(bottom = 32.dp),
-    ) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DelfanPalette.Background),
+            contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
         if (hero != null) {
             item(key = "hero") {
                 HeroBanner(
@@ -183,6 +192,7 @@ private fun HomeContentPane(
                 modifier = Modifier.padding(horizontal = 48.dp, vertical = 16.dp),
             )
         }
+    }
     }
 }
 
