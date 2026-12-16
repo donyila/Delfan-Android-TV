@@ -58,21 +58,21 @@ fun TvFocusable(
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) focusedScale else 1f, tween(140), label = "tvScale")
-    val bg by animateColorAsState(if (focused) focusedBackground else background, tween(140), label = "tvBg")
-    val borderColor by animateColorAsState(if (focused) focusedBorder else unfocusedBorder, tween(140), label = "tvBorder")
+    val scaleState = animateFloatAsState(if (focused) focusedScale else 1f, tween(140), label = "tvScale")
+    val bgState = animateColorAsState(if (focused) focusedBackground else background, tween(140), label = "tvBg")
+    val borderColorState = animateColorAsState(if (focused) focusedBorder else unfocusedBorder, tween(140), label = "tvBorder")
     val interaction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = scaleState.value
+                scaleY = scaleState.value
             }
             .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
-            .background(bg)
-            .border(borderWidth.dp, borderColor, shape)
+            .background(bgState.value)
+            .border(borderWidth.dp, borderColorState.value, shape)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { state ->
                 focused = state.isFocused

@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +46,10 @@ import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SearchScreen(
     container: AppContainer,
@@ -123,6 +131,7 @@ fun SearchScreen(
                     )
                 }
                 results.isNotEmpty() -> {
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 118.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -140,6 +149,7 @@ fun SearchScreen(
                                 },
                             )
                         }
+                    }
                     }
                 }
                 query.isNotBlank() && state is RemoteUiState.Success -> {

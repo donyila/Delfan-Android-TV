@@ -18,7 +18,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +55,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 enum class CatalogKind { MOVIES, SERIES, GENRE }
+
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
 
 /** Poster grid for movies, series and genre-filtered catalogues. */
 @Composable
@@ -255,6 +262,7 @@ private fun PagedCatalog(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogContent(
     title: String,
@@ -285,6 +293,7 @@ private fun CatalogContent(
             }
         }
     }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = 132.dp),
@@ -374,5 +383,6 @@ private fun CatalogContent(
                 }
             }
         }
+    }
     }
 }

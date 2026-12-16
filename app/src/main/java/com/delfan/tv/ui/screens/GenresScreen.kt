@@ -10,7 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +41,10 @@ import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GenresScreen(
     container: AppContainer,
@@ -50,7 +58,8 @@ fun GenresScreen(
     when (state) {
         is RemoteUiState.Loading -> LoadingPane(mode)
         is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
-        is RemoteUiState.Success -> LazyVerticalGrid(
+        is RemoteUiState.Success -> CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
+        LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 170.dp),
             modifier = Modifier
                 .fillMaxSize()
@@ -108,5 +117,6 @@ fun GenresScreen(
                 }
             }
         }
+    }
     }
 }
