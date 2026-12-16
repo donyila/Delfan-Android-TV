@@ -35,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -54,6 +56,7 @@ import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatMillis
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.player.PlayerControls
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.StreamSource
 import com.delfan.tv.ui.components.InfoBadge
@@ -110,6 +113,9 @@ fun PlayerScreen(
     val playerView = remember {
         PlayerView(context).apply {
             useController = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            controllerAutoShow = false
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -134,6 +140,7 @@ fun PlayerScreen(
     var playbackError by remember { mutableStateOf<String?>(null) }
     var ended by remember { mutableStateOf(false) }
     val playFocus = remember { FocusRequester() }
+    val rootFocus = remember { FocusRequester() }
     val activity = remember(context) { context.findActivity() }
 
     // Prepare the media source once resolution finishes. The intermediate
@@ -230,16 +237,21 @@ fun PlayerScreen(
     }
 
     // Show controls and focus the primary button whenever they appear.
+    // When controls are hidden, move focus to the (invisible) root so the
+    // screen keeps receiving remote key events and can re-show the controls.
     LaunchedEffect(controlsVisible) {
         if (controlsVisible) {
             runCatching { playFocus.requestFocus() }
+        } else {
+            runCatching { rootFocus.requestFocus() }
         }
     }
 
-    // Auto-hide controls after a period of inactivity.
+    // Auto-hide controls after a period of inactivity while playing.
+    // While paused the controls stay visible so the user can resume playback.
     LaunchedEffect(controlsVisible, panel, isPlaying, controlsInteraction) {
-        if (controlsVisible && panel == TrackPanel.NONE) {
-            delay(if (isPlaying) 6000L else 12000L)
+        if (PlayerControls.shouldAutoHide(controlsVisible, panel != TrackPanel.NONE, isPlaying)) {
+            delay(PlayerControls.AUTO_HIDE_PLAYING_MS)
             controlsVisible = false
         }
     }
@@ -283,10 +295,11 @@ fun PlayerScreen(
         controlsInteraction++
     }
 
-    fun seekBy(deltaMs: Long) {
-        val target = (player.currentPosition + deltaMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
+    fun seekBy(deltaMs: Long, showControlsAfter: Boolean = true) {
+        val dur = runCatching { player.duration }.getOrDefault(0L).let { if (it > 0L) it else durationMs }
+        val target = PlayerControls.seekTarget(player.currentPosition, deltaMs, dur)
         player.seekTo(target)
-        showControls()
+        if (showControlsAfter) showControls()
     }
 
     fun togglePlay() {
@@ -304,25 +317,39 @@ fun PlayerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .focusRequester(rootFocus)
+            .focusable()
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
                 if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                when (event.nativeKeyEvent.keyCode) {
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                        togglePlay(); true
+                val code = event.nativeKeyEvent.keyCode
+                val key = when (code) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> PlayerControls.Key.LEFT
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> PlayerControls.Key.RIGHT
+                    KeyEvent.KEYCODE_DPAD_CENTER -> PlayerControls.Key.CENTER
+                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> PlayerControls.Key.ENTER
+                    KeyEvent.KEYCODE_DPAD_UP -> PlayerControls.Key.UP
+                    KeyEvent.KEYCODE_DPAD_DOWN -> PlayerControls.Key.DOWN
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> PlayerControls.Key.MEDIA_PLAY_PAUSE
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> PlayerControls.Key.MEDIA_REWIND
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> PlayerControls.Key.MEDIA_FAST_FORWARD
+                    else -> PlayerControls.Key.OTHER
+                }
+                when (val action = PlayerControls.handleKey(key, controlsVisible)) {
+                    is PlayerControls.Action.TogglePlay -> {
+                        if (action.showControls) showControls()
+                        togglePlay()
+                        true
                     }
-                    KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000L); true }
-                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000L); true }
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                        if (!controlsVisible) {
-                            showControls(); true
-                        } else {
-                            showControls(); false
-                        }
+                    is PlayerControls.Action.Seek -> {
+                        seekBy(action.deltaMs, action.showControls)
+                        true
                     }
-                    else -> false
+                    PlayerControls.Action.ShowControls -> {
+                        showControls()
+                        true
+                    }
+                    PlayerControls.Action.PassThrough -> false
                 }
             },
     ) {
