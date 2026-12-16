@@ -150,7 +150,7 @@ private fun HomeContentPane(
         }
         items(home.rows, key = { it.id }) { row ->
             val seeAll: (() -> Unit)? = when (row.id) {
-                "new-movies", "all", "iran", "international", "nostalgia", "vige" -> onOpenMovies
+                "new-movies", "all", "iran", "international", "nostalgia" -> onOpenMovies
                 "new-series", "updated-series" -> onOpenSeries
                 else -> null
             }

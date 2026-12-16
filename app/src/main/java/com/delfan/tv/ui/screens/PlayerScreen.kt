@@ -126,6 +126,7 @@ fun PlayerScreen(
 
     var isPlaying by remember { mutableStateOf(true) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var controlsInteraction by remember { mutableStateOf(0) }
     var panel by remember { mutableStateOf(TrackPanel.NONE) }
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
@@ -236,7 +237,7 @@ fun PlayerScreen(
     }
 
     // Auto-hide controls after a period of inactivity.
-    LaunchedEffect(controlsVisible, panel, isPlaying) {
+    LaunchedEffect(controlsVisible, panel, isPlaying, controlsInteraction) {
         if (controlsVisible && panel == TrackPanel.NONE) {
             delay(if (isPlaying) 6000L else 12000L)
             controlsVisible = false
@@ -279,6 +280,7 @@ fun PlayerScreen(
 
     fun showControls() {
         controlsVisible = true
+        controlsInteraction++
     }
 
     fun seekBy(deltaMs: Long) {
@@ -317,7 +319,7 @@ fun PlayerScreen(
                         if (!controlsVisible) {
                             showControls(); true
                         } else {
-                            false
+                            showControls(); false
                         }
                     }
                     else -> false

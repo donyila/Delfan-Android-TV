@@ -23,6 +23,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
@@ -41,10 +43,12 @@ import com.delfan.tv.ui.components.LoadingPane
 import com.delfan.tv.ui.components.PosterCard
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
+import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 enum class CatalogKind { MOVIES, SERIES, GENRE }
 
@@ -128,7 +132,60 @@ private fun PagedCatalog(
     var loading by remember { mutableStateOf(true) }
     var loadingMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loadMoreError by remember { mutableStateOf<String?>(null) }
     var reloadToken by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun fetchPage(pageNum: Int, append: Boolean) {
+        if (append) {
+            if (loadingMore || !hasMore || loading) return
+            loadingMore = true
+            loadMoreError = null
+        } else {
+            loading = true
+            error = null
+            items = emptyList()
+            page = 1
+            hasMore = true
+            loadMoreError = null
+        }
+        val job = scope.launch {
+            try {
+                val repo = container.catalogFor(mode)
+                val result: PageResult<MediaItem> = if (selectedGenreId == null) {
+                    if (kind == CatalogKind.MOVIES) repo.moviesPage(pageNum) else repo.seriesPage(pageNum)
+                } else {
+                    repo.byGenrePage(selectedGenreId!!, pageNum)
+                }
+                if (append) {
+                    val existingIds = items.map { it.id }.toSet()
+                    val newItems = result.items.filter { it.id !in existingIds }
+                    items = items + newItems
+                    hasMore = result.hasMore && newItems.isNotEmpty()
+                    page = pageNum
+                    if (!result.hasMore || newItems.isEmpty()) {
+                        hasMore = false
+                    }
+                } else {
+                    items = result.items
+                    hasMore = result.hasMore && result.items.isNotEmpty()
+                    page = 1
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (append) {
+                    loadMoreError = e.message ?: "دریافت صفحه بعد ناموفق بود."
+                } else {
+                    error = e.message ?: "دریافت اطلاعات ناموفق بود."
+                }
+            } finally {
+                if (append) loadingMore = false else loading = false
+            }
+        }
+        if (append) loadJob = job
+    }
 
     // Load genres once.
     LaunchedEffect(mode, reloadToken) {
@@ -138,11 +195,13 @@ private fun PagedCatalog(
 
     // Load first page / reset when genre changes.
     LaunchedEffect(mode, selectedGenreId, reloadToken) {
+        loadJob?.cancel()
         loading = true
         error = null
         items = emptyList()
         page = 1
         hasMore = true
+        loadMoreError = null
         try {
             val repo = container.catalogFor(mode)
             val result: PageResult<MediaItem> = if (selectedGenreId == null) {
@@ -151,15 +210,21 @@ private fun PagedCatalog(
                 repo.byGenrePage(selectedGenreId!!, 1)
             }
             items = result.items
-            hasMore = result.hasMore
+            hasMore = result.hasMore && result.items.isNotEmpty()
             page = 1
-        } catch (e: CancellationException) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             error = e.message ?: "دریافت اطلاعات ناموفق بود."
         } finally {
             loading = false
         }
+    }
+
+    fun loadMore() {
+        if (loading || loadingMore || !hasMore) return
+        val nextPage = page + 1
+        fetchPage(nextPage, true)
     }
 
     if (loading && items.isEmpty()) {
@@ -182,34 +247,11 @@ private fun PagedCatalog(
             selectedGenreId = if (selectedGenreId == g) null else g
         },
         onOpenItem = onOpenItem,
-        onLoadMore = {
-            if (!loadingMore && hasMore && !loading) {
-                loadingMore = true
-                try {
-                    val repo = container.catalogFor(mode)
-                    val nextPage = page + 1
-                    val result: PageResult<MediaItem> = if (selectedGenreId == null) {
-                        if (kind == CatalogKind.MOVIES) repo.moviesPage(nextPage) else repo.seriesPage(nextPage)
-                    } else {
-                        repo.byGenrePage(selectedGenreId!!, nextPage)
-                    }
-                    // Avoid duplicates.
-                    val existingIds = items.map { it.id }.toSet()
-                    val newItems = result.items.filter { it.id !in existingIds }
-                    items = items + newItems
-                    hasMore = result.hasMore && newItems.isNotEmpty()
-                    page = nextPage
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // keep hasMore true to allow retry; show nothing
-                } finally {
-                    loadingMore = false
-                }
-            }
-        },
+        onLoadMore = { loadMore() },
         loadingMore = loadingMore,
         hasMore = hasMore,
+        loadMoreError = loadMoreError,
+        onRetryMore = { loadMore() },
     )
 }
 
@@ -223,18 +265,22 @@ private fun CatalogContent(
     selectedGenreId: String? = null,
     onGenreSelected: (String?) -> Unit = {},
     onOpenItem: (MediaItem) -> Unit,
-    onLoadMore: suspend () -> Unit,
+    onLoadMore: () -> Unit,
     loadingMore: Boolean,
     hasMore: Boolean = true,
+    loadMoreError: String? = null,
+    onRetryMore: () -> Unit = {},
 ) {
     val gridState = rememberLazyGridState()
-    LaunchedEffect(gridState, items.size, loadingMore, hasMore) {
+    val hasMoreState = rememberUpdatedState(hasMore)
+    val loadingMoreState = rememberUpdatedState(loadingMore)
+    LaunchedEffect(gridState) {
         snapshotFlow {
             val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = gridState.layoutInfo.totalItemsCount
-            last >= total - 4
-        }.collectLatest { nearEnd ->
-            if (nearEnd && hasMore && !loadingMore && items.isNotEmpty()) {
+            total > 0 && last >= total - 4
+        }.collect { nearEnd ->
+            if (nearEnd && hasMoreState.value && !loadingMoreState.value && items.isNotEmpty()) {
                 onLoadMore()
             }
         }
@@ -297,6 +343,18 @@ private fun CatalogContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(color = DelfanPalette.Accent)
+                }
+            }
+        }
+        if (loadMoreError != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    TvButton(text = "تلاش دوباره", onClick = onRetryMore)
                 }
             }
         }

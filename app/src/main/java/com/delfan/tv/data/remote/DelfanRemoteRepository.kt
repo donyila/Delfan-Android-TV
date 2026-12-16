@@ -68,8 +68,9 @@ class DelfanRemoteRepository(
             page = page,
         )
         val items = DtoParser.mediaList(obj.array("all"))
-        val total = obj.optString("total_page").toIntOrNull() ?: 1
-        val hasMore = page < total && items.isNotEmpty()
+        val totalRaw = obj.optString("total_page").trim()
+        val total = totalRaw.toIntOrNull()
+        val hasMore = items.isNotEmpty() && (total == null || page < total)
         return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
 
@@ -87,8 +88,9 @@ class DelfanRemoteRepository(
             page = page,
         )
         val items = DtoParser.mediaList(obj.array("all"))
-        val total = obj.optString("total_page").toIntOrNull() ?: 1
-        val hasMore = page < total && items.isNotEmpty()
+        val totalRaw = obj.optString("total_page").trim()
+        val total = totalRaw.toIntOrNull()
+        val hasMore = items.isNotEmpty() && (total == null || page < total)
         return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
 
@@ -153,8 +155,11 @@ class DelfanRemoteRepository(
             page = page,
         )
         val items = DtoParser.mediaList(obj.array("all"))
-        val isEndRaw = obj.optString("is_end")
-        val isEnd = isEndRaw == "1" || isEndRaw.equals("true", ignoreCase = true)
+        val isEndRaw = obj.optString("is_end").trim()
+        val isEnd = isEndRaw.equals("1", ignoreCase = true) ||
+            isEndRaw.equals("true", ignoreCase = true) ||
+            isEndRaw.equals("t", ignoreCase = true) ||
+            isEndRaw.equals("yes", ignoreCase = true)
         val hasMore = !isEnd && items.isNotEmpty()
         return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
@@ -184,8 +189,11 @@ class DelfanRemoteRepository(
             page = page,
         )
         val items = DtoParser.mediaList(obj.array("all"))
-        val isEndRaw = obj.optString("is_end")
-        val isEnd = isEndRaw == "1" || isEndRaw.equals("true", ignoreCase = true)
+        val isEndRaw = obj.optString("is_end").trim()
+        val isEnd = isEndRaw.equals("1", ignoreCase = true) ||
+            isEndRaw.equals("true", ignoreCase = true) ||
+            isEndRaw.equals("t", ignoreCase = true) ||
+            isEndRaw.equals("yes", ignoreCase = true)
         val hasMore = !isEnd && items.isNotEmpty()
         return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
