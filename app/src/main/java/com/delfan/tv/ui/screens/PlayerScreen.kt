@@ -3,6 +3,7 @@ package com.delfan.tv.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -42,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -51,10 +53,14 @@ import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatMillis
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.StreamSource
 import com.delfan.tv.ui.components.InfoBadge
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
+import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
 private enum class TrackPanel { NONE, SUBTITLES, AUDIO }
@@ -67,14 +73,25 @@ fun PlayerScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val media = remember(mediaId) { container.catalog.item(mediaId) }
-    val episode = remember(mediaId, episodeId) {
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val mediaState = loadState("player-media-$mediaId-$mode", mode, 0) {
+        container.catalogFor(mode).item(mediaId)
+    }
+    val media = (mediaState as? RemoteUiState.Success)?.data
+    val episode = remember(media, episodeId) {
         media?.seasons?.flatMap { it.episodes }?.firstOrNull { it.id == episodeId }
     }
-    val source = remember(mediaId, episodeId) { container.streams.resolve(mediaId, episodeId) }
+    var sourceResult by remember(mediaId, episodeId, mode) {
+        mutableStateOf<Result<StreamSource?>?>(null)
+    }
+    val source = sourceResult?.getOrNull()
     val title = media?.title ?: "پخش"
     val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
+
+    LaunchedEffect(mediaId, episodeId, mode) {
+        sourceResult = container.streamsFor(mode).resolve(mediaId, episodeId)
+    }
 
     val player = remember {
         ExoPlayer.Builder(context).build().apply {
@@ -104,15 +121,34 @@ fun PlayerScreen(
     val playFocus = remember { FocusRequester() }
     val activity = remember(context) { context.findActivity() }
 
-    // Prepare the media source once.
-    LaunchedEffect(source) {
+    // Prepare the media source once resolution finishes. The intermediate
+    // play.php URL is handed to Media3 so it can follow the server redirect.
+    LaunchedEffect(source, sourceResult) {
+        val result = sourceResult ?: return@LaunchedEffect
+        if (result.isFailure) {
+            playbackError = result.exceptionOrNull()?.message ?: "پخش این عنوان در دسترس نیست."
+            return@LaunchedEffect
+        }
         when (source) {
             is StreamSource.DemoAsset -> {
                 player.setMediaItem(MediaItem.fromUri("asset:///${source.assetPath}"))
                 player.prepare()
             }
             is StreamSource.Remote -> {
-                player.setMediaItem(MediaItem.fromUri(source.url))
+                val builder = MediaItem.Builder().setUri(source.url)
+                val subtitle = source.subtitleUrl
+                if (!subtitle.isNullOrBlank() && (subtitle.startsWith("http://") || subtitle.startsWith("https://"))) {
+                    builder.setSubtitleConfigurations(
+                        listOf(
+                            MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle))
+                                .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                                .setLanguage("fa")
+                                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                                .build()
+                        )
+                    )
+                }
+                player.setMediaItem(builder.build())
                 player.prepare()
             }
             null -> playbackError = "برای این عنوان، منبع پخش معتبری تنظیم نشده است."
@@ -292,7 +328,17 @@ fun PlayerScreen(
                             color = Color.White.copy(alpha = 0.85f),
                         )
                     }
-                    InfoBadge(text = "پخش آزمایشی — ویدیوی نمونه", color = Color(0xFFFFB74D))
+                    when (source) {
+                        is StreamSource.Remote -> InfoBadge(
+                            text = "پخش از سرور دلفان — ${source.label}",
+                            color = DelfanPalette.Good,
+                        )
+                        is StreamSource.DemoAsset -> InfoBadge(
+                            text = "پخش آزمایشی — ویدیوی نمونه",
+                            color = Color(0xFFFFB74D),
+                        )
+                        null -> InfoBadge(text = "در حال آماده‌سازی پخش", color = Color(0xFFFFB74D))
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -305,7 +351,11 @@ fun PlayerScreen(
                     }
                     if (ended) {
                         Text(
-                            text = "پخش ویدیوی نمونه به پایان رسید.",
+                            text = if (source is StreamSource.DemoAsset) {
+                                "پخش ویدیوی نمونه به پایان رسید."
+                            } else {
+                                "پخش به پایان رسید."
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                         )
@@ -378,6 +428,7 @@ fun PlayerScreen(
             TrackOverlay(
                 panel = panel,
                 tracks = tracks ?: player.currentTracks,
+                isSample = mode == DataMode.SAMPLE,
                 onDismiss = { panel = TrackPanel.NONE },
                 onSelect = { group, index ->
                     val builder = player.trackSelectionParameters.buildUpon()
@@ -402,6 +453,7 @@ fun PlayerScreen(
 private fun TrackOverlay(
     panel: TrackPanel,
     tracks: Tracks,
+    isSample: Boolean,
     onDismiss: () -> Unit,
     onSelect: (androidx.media3.common.TrackGroup?, Int?) -> Unit,
 ) {
@@ -428,8 +480,11 @@ private fun TrackOverlay(
             )
             if (groups.isEmpty()) {
                 Text(
-                    text = "برای این ویدیوی نمونه گزینه دیگری موجود نیست. " +
-                        "با اتصال به سرور و پخش واقعی، مسیرهای صوتی و زیرنویس اینجا نمایش داده می‌شوند.",
+                    text = if (isSample) {
+                        "برای این ویدیوی نمونه گزینه دیگری موجود نیست."
+                    } else {
+                        "این رسانه مسیر صوتی یا زیرنویس جداگانه‌ای گزارش نکرده است."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFA9B6C9),
                 )

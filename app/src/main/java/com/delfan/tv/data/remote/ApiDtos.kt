@@ -1,0 +1,395 @@
+package com.delfan.tv.data.remote
+
+import com.delfan.tv.data.remote.JsonSupport.array
+import com.delfan.tv.data.remote.JsonSupport.boolFlag
+import com.delfan.tv.data.remote.JsonSupport.doubleOrNull
+import com.delfan.tv.data.remote.JsonSupport.intOrNull
+import com.delfan.tv.data.remote.JsonSupport.objectOrNull
+import com.delfan.tv.data.remote.JsonSupport.string
+import com.delfan.tv.data.remote.JsonSupport.stringOrNull
+import com.delfan.tv.domain.model.CastMember
+import com.delfan.tv.domain.model.Collection
+import com.delfan.tv.domain.model.ContentRow
+import com.delfan.tv.domain.model.Episode
+import com.delfan.tv.domain.model.Genre
+import com.delfan.tv.domain.model.HomeContent
+import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
+import com.delfan.tv.domain.model.NewsItem
+import com.delfan.tv.domain.model.Season
+import com.delfan.tv.domain.model.StreamOption
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class BootstrapDto(
+    val login: Boolean = false,
+    val message: String = "",
+    val auth: String = "",
+    val protocol: String = "",
+    val dtile: String = "",
+    val sim: String = "",
+    val chart: String = "",
+    val forse: String = "",
+    val allow: Boolean = false,
+    val q1: Int = 0,
+    val q2: Int = 0,
+    val txSize: Int = 0,
+    val nightMode: String = "",
+    val userName: String = "",
+    val token: String = "",
+    val displayName: String = "",
+    val subscriptionStatus: String = "",
+    val subscriptionActive: Boolean = false,
+)
+
+data class LoginInfoDto(
+    val login: String = "",
+    val message: String = "",
+    val userName: String = "",
+    val token: String = "",
+    val displayName: String = "",
+    val subscriptionStatus: String = "",
+    val subscriptionActive: Boolean = false,
+    val stateUser: String = "",
+    val uptime: String = "",
+)
+
+data class ApiError(val stateAll: Boolean, val message: String)
+
+object DtoParser {
+
+    fun bootstrap(raw: String): BootstrapDto {
+        val root = JsonSupport.parseObject(raw)
+        val infos = firstInfo(root)
+        val login = root.stringOrNull("login") ?: infos?.stringOrNull("login") ?: "F"
+        return BootstrapDto(
+            login = login.equals("T", ignoreCase = true),
+            message = root.string("msg").ifBlank { infos?.string("msg").orEmpty() },
+            auth = infos?.string("auth").orEmpty(),
+            protocol = root.string("protocol"),
+            dtile = root.string("dtile"),
+            sim = root.string("sim"),
+            chart = root.string("chart"),
+            forse = root.string("forse"),
+            allow = root.string("allow") == "T",
+            q1 = root.intOrNull("q1") ?: 0,
+            q2 = root.intOrNull("q2") ?: 0,
+            txSize = root.intOrNull("tx_size") ?: 0,
+            nightMode = root.string("night_mode"),
+            userName = infos?.string("user_name").orEmpty(),
+            token = infos?.string("token").orEmpty(),
+            displayName = infos?.string("name").orEmpty(),
+            subscriptionStatus = infos?.string("stete_account").orEmpty(),
+            subscriptionActive = infos?.string("tosal") == "T" || infos?.string("state_user") == "T",
+        )
+    }
+
+    fun loginInfo(raw: String): LoginInfoDto {
+        val root = JsonSupport.parseObject(raw)
+        val info = firstInfo(root) ?: JSONObject()
+        return LoginInfoDto(
+            login = info.string("login", root.string("login")),
+            message = info.string("msg").ifBlank { root.string("msg") },
+            userName = info.string("user_name"),
+            token = info.string("token"),
+            displayName = info.string("name"),
+            subscriptionStatus = info.string("stete_account"),
+            subscriptionActive = info.string("tosal") == "T" || info.string("state_user") == "T",
+            stateUser = info.string("state_user"),
+            uptime = info.string("uptime"),
+        )
+    }
+
+    private fun firstInfo(root: JSONObject): JSONObject? {
+        val array = root.array("infos")
+        if (array.length() > 0) return array.optJSONObject(0)
+        return root.objectOrNull("infos")
+    }
+
+    fun apiError(raw: String): ApiError {
+        return runCatching {
+            val root = JsonSupport.parseObject(raw)
+            ApiError(
+                stateAll = root.stringOrNull("state_all") != "F",
+                message = root.string("msg").ifBlank { root.string("message") },
+            )
+        }.getOrElse { ApiError(false, "") }
+    }
+
+    fun mediaItem(obj: JSONObject): MediaItem {
+        val id = obj.string("videos_id").ifBlank { obj.string("id") }
+        val type = when (obj.string("is_movie").lowercase()) {
+            "1", "movie", "true" -> MediaType.MOVIE
+            "0", "serie", "series", "false" -> MediaType.SERIES
+            else -> if (obj.string("type").contains("serie", ignoreCase = true)) MediaType.SERIES else MediaType.MOVIE
+        }
+        val year = obj.intOrNull("year") ?: obj.intOrNull("year_from") ?: 0
+        return MediaItem(
+            id = id,
+            title = obj.string("title").ifBlank { "بدون عنوان" },
+            type = type,
+            year = year,
+            imdb = obj.doubleOrNull("imdb") ?: obj.doubleOrNull("imdb_rating"),
+            posterUrl = obj.stringOrNull("poster_url") ?: obj.stringOrNull("thumbnail_url"),
+            artworkUrl = obj.stringOrNull("thumbnail_url") ?: obj.stringOrNull("poster_url"),
+            isSample = false,
+        )
+    }
+
+    fun mediaList(array: JSONArray): List<MediaItem> {
+        val result = ArrayList<MediaItem>(array.length())
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val item = mediaItem(obj)
+            if (item.id.isNotBlank()) result += item
+        }
+        return result
+    }
+
+    fun genreList(obj: JSONObject, key: String = "genre"): List<Genre> {
+        val array = obj.array(key)
+        val result = ArrayList<Genre>(array.length())
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            val id = row.string("genre_id").ifBlank { row.string("id") }
+            val name = row.string("name")
+            if (id.isNotBlank() && name.isNotBlank()) result += Genre(id, name)
+        }
+        return result
+    }
+
+    fun collectionList(obj: JSONObject, key: String = "list"): List<Collection> {
+        return arrayToCollections(obj.array(key))
+    }
+
+    fun arrayToCollections(array: JSONArray): List<Collection> {
+        val result = ArrayList<Collection>(array.length())
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            val id = row.string("id")
+            if (id.isBlank()) continue
+            result += Collection(
+                id = id,
+                title = row.string("title").ifBlank { "مجموعه" },
+                description = row.string("description"),
+                itemIds = emptyList(),
+                posterUrl = row.stringOrNull("thumbnail_url"),
+            )
+        }
+        return result
+    }
+
+    fun castList(array: JSONArray): List<CastMember> {
+        val result = ArrayList<CastMember>(array.length())
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            val id = row.string("id")
+            val name = row.string("name").ifBlank { row.string("full_name") }
+            if (name.isBlank()) continue
+            result += CastMember(
+                id = id,
+                name = name,
+                role = row.string("action_user").ifBlank { row.string("role") },
+                imageUrl = row.stringOrNull("pic_url"),
+            )
+        }
+        return result
+    }
+
+    fun newsList(obj: JSONObject): List<NewsItem> {
+        val array = obj.array("all")
+        val result = ArrayList<NewsItem>(array.length())
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            val id = row.string("id")
+            result += NewsItem(
+                id = id.ifBlank { i.toString() },
+                title = row.string("title").ifBlank { "اطلاعیه" },
+                body = row.string("des").ifBlank { row.string("description") },
+                date = row.string("sal").ifBlank { row.string("date") },
+            )
+        }
+        return result
+    }
+
+    data class DetailResult(
+        val item: MediaItem,
+        val comments: List<Map<String, String>>,
+        val related: List<MediaItem>,
+        val cast: List<CastMember>,
+    )
+
+    fun detail(raw: String): DetailResult? {
+        val root = JsonSupport.parseObject(raw)
+        val details = root.array("detiles")
+        val det = details.optJSONObject(0) ?: root.array("details").optJSONObject(0) ?: return null
+        val id = det.string("id")
+        val type = if (det.string("is_movie") == "0" || det.string("state_serie").isNotBlank()) {
+            MediaType.SERIES
+        } else {
+            MediaType.MOVIE
+        }
+        val statePlay = det.boolFlag("StatePlay")
+        val stateDownload = det.boolFlag("StateDownload")
+        val linksArray = det.array("download_link")
+        val streams = ArrayList<StreamOption>()
+        val seasons = ArrayList<Season>()
+
+        if (type == MediaType.SERIES) {
+            var episodeNumber = 0
+            for (i in 0 until linksArray.length()) {
+                val session = linksArray.optJSONObject(i) ?: continue
+                val sessionLinks = session.array("links")
+                if (sessionLinks.length() == 0) continue
+                episodeNumber++
+                val title = session.string("session_title").ifBlank { "قسمت ${episodeNumber.toPersianDigitsSimple()}" }
+                val options = parseStreamLinks(sessionLinks, statePlay, stateDownload)
+                streams += options
+                seasons += Season(
+                    number = 1,
+                    title = "فصل ۱",
+                    episodes = listOf(
+                        Episode(
+                            id = "$id-s1-e$episodeNumber",
+                            number = episodeNumber,
+                            title = title,
+                            description = "",
+                            durationMinutes = 0,
+                            streams = options,
+                        )
+                    ),
+                )
+            }
+            // Merge all sessions into one season to keep the existing UI unchanged.
+            val merged = if (seasons.isEmpty()) emptyList() else listOf(
+                Season(
+                    number = 1,
+                    title = "فصل ۱",
+                    episodes = seasons.flatMap { it.episodes },
+                )
+            )
+            val cast = castList(root.array("casts"))
+            val item = MediaItem(
+                id = id,
+                title = det.string("title").ifBlank { "بدون عنوان" },
+                type = type,
+                year = det.intOrNull("year") ?: 0,
+                imdb = det.doubleOrNull("imdb_rating"),
+                genres = emptyList(),
+                countries = emptyList(),
+                description = cleanDescription(det.string("description")),
+                cast = cast.map { it.name },
+                seasons = merged,
+                streams = emptyList(),
+                status = det.string("state_serie").ifBlank { null },
+                dubbing = det.string("is_duble").takeIf { it.length > 1 },
+                posterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
+                artworkUrl = det.stringOrNull("thumbnail_url") ?: det.stringOrNull("poster_url"),
+                trailerUrl = det.stringOrNull("trailer_url"),
+                statePlay = statePlay,
+                stateDownload = stateDownload,
+                isFavorite = det.string("fav") == "T",
+                isSample = false,
+            )
+            return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), cast)
+        }
+
+        val options = parseStreamLinks(linksArray, statePlay, stateDownload)
+        val cast = castList(root.array("casts"))
+        val item = MediaItem(
+            id = id,
+            title = det.string("title").ifBlank { "بدون عنوان" },
+            type = MediaType.MOVIE,
+            year = det.intOrNull("year") ?: 0,
+            imdb = det.doubleOrNull("imdb_rating"),
+            description = det.string("description"),
+            cast = cast.map { it.name },
+            streams = options,
+            dubbing = det.string("is_duble").takeIf { it.length > 1 },
+            posterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
+            artworkUrl = det.stringOrNull("thumbnail_url") ?: det.stringOrNull("poster_url"),
+            trailerUrl = det.stringOrNull("trailer_url"),
+            statePlay = statePlay,
+            stateDownload = stateDownload,
+            isFavorite = det.string("fav") == "T",
+            isSample = false,
+        )
+        return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), cast)
+    }
+
+    private fun parseStreamLinks(array: JSONArray, statePlay: Boolean, stateDownload: Boolean): List<StreamOption> {
+        val result = ArrayList<StreamOption>(array.length())
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            val url = row.string("link")
+            if (url.isBlank()) continue
+            val playMode = row.string("BtnPlayOnline")
+            val onlineButton = playMode.startsWith("T")
+            val id = row.string("id")
+            val subtitle = row.stringOrNull("subtitle")
+            result += StreamOption(
+                id = id.ifBlank { "stream-${i + 1}" },
+                name = row.string("name").ifBlank { "کیفیت ${(i + 1).toPersianDigitsSimple()}" },
+                url = url,
+                end = row.string("end"),
+                subtitleUrl = subtitle,
+                videoSize = row.stringOrNull("video_size"),
+                playMode = playMode.ifBlank { null },
+                // Server StatePlay is authoritative. A button flag alone is not enough.
+                playAllowed = statePlay && onlineButton,
+                downloadAllowed = stateDownload && row.string("BtnDownloaderInner").startsWith("T"),
+            )
+        }
+        return result
+    }
+
+    private fun comments(array: JSONArray): List<Map<String, String>> {
+        val result = ArrayList<Map<String, String>>()
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            result += mapOf(
+                "id" to row.string("id"),
+                "name" to row.string("name"),
+                "des" to row.string("des"),
+                "des_admin" to row.string("des_admin"),
+                "sal" to row.string("sal"),
+            )
+        }
+        return result
+    }
+
+    fun home(raw: String): HomeContent {
+        val root = JsonSupport.parseObject(raw)
+        val newMovies = mediaList(root.array("NewMovie"))
+        val newSeries = mediaList(root.array("NewSerie"))
+        val updatedSeries = mediaList(root.array("updated_serie"))
+        val all = mediaList(root.array("all"))
+        val nostalgy = mediaList(root.array("Nostalgy"))
+        val vige = mediaList(root.array("vige"))
+        val iran = mediaList(root.array("iran"))
+        val nasnal = mediaList(root.array("nasnal"))
+        val rows = buildList {
+            if (newMovies.isNotEmpty()) add(ContentRow("new-movies", "فیلم‌های سینمایی تازه", newMovies))
+            if (newSeries.isNotEmpty()) add(ContentRow("new-series", "سریال‌های تازه", newSeries))
+            if (updatedSeries.isNotEmpty()) add(ContentRow("updated-series", "سریال‌های بروز شده", updatedSeries))
+            if (all.isNotEmpty()) add(ContentRow("all", "همه عنوان‌ها", all))
+            if (iran.isNotEmpty()) add(ContentRow("iran", "فیلم و سریال ایرانی", iran))
+            if (nasnal.isNotEmpty()) add(ContentRow("international", "فیلم و سریال خارجی", nasnal))
+            if (nostalgy.isNotEmpty()) add(ContentRow("nostalgia", "نوستالژی", nostalgy))
+        }
+        val hero = (vige + newMovies + newSeries + all).distinctBy { it.id }.take(6)
+        return HomeContent(hero, rows)
+    }
+
+    private fun cleanDescription(raw: String): String = raw
+        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+        .replace(Regex("(?i)</p>"), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .trim()
+
+    private fun Int.toPersianDigitsSimple(): String = toString().map {
+        if (it in '0'..'9') '۰' + (it - '0') else it
+    }.joinToString("")
+}

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -29,27 +28,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.MediaItem
-import com.delfan.tv.domain.repository.DelfanRepository
-import com.delfan.tv.domain.repository.SettingsRepository
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.OnScreenKeyboard
 import com.delfan.tv.ui.components.PosterCard
 import com.delfan.tv.ui.components.QueryDisplay
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvChip
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
-    repository: DelfanRepository,
-    settings: SettingsRepository,
+    container: AppContainer,
     onOpenItem: (MediaItem) -> Unit,
 ) {
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    val history by settings.searchHistory.collectAsStateWithLifecycle()
-    val results = remember(query) { repository.search(query) }
+    val history by container.settings.searchHistory.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("search-$mode-$query", mode, reload) {
+        if (query.isBlank()) {
+            emptyList()
+        } else {
+            if (mode == DataMode.REMOTE) delay(450)
+            container.catalogFor(mode).search(query)
+        }
+    }
+    val results = (state as? RemoteUiState.Success)?.data.orEmpty()
     val firstKeyFocus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -97,41 +107,55 @@ fun SearchScreen(
                 title = if (query.isBlank()) "نتایج" else "نتایج جستجو",
                 subtitle = when {
                     query.isBlank() -> "حرف‌ها را با کنترل از راه دور انتخاب کنید"
+                    state is RemoteUiState.Loading -> "در حال جستجو…"
+                    state is RemoteUiState.Error -> "جستجو ناموفق بود"
                     results.isEmpty() -> "موردی یافت نشد"
-                    else -> "${results.size.toPersianDigits()} نتیجه"
+                    else -> "${results.size.toPersianDigits()} نتیجه" +
+                        if (mode == DataMode.REMOTE) " از سرور دلفان" else " نمونه"
                 },
             )
-            if (results.isNotEmpty()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 118.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp, top = 4.dp),
-                ) {
-                    items(results, key = { it.id }) { item ->
-                        PosterCard(
-                            item = item,
-                            width = null,
-                            onClick = {
-                                settings.addSearchQuery(query)
-                                onOpenItem(item)
-                            },
-                        )
+            when {
+                state is RemoteUiState.Error -> {
+                    Text(
+                        text = (state as RemoteUiState.Error).message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.Warning,
+                    )
+                }
+                results.isNotEmpty() -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 118.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp, top = 4.dp),
+                    ) {
+                        items(results, key = { it.id }) { item ->
+                            PosterCard(
+                                item = item,
+                                width = null,
+                                onClick = {
+                                    container.settings.addSearchQuery(query)
+                                    onOpenItem(item)
+                                },
+                            )
+                        }
                     }
                 }
-            } else if (query.isNotBlank()) {
-                Text(
-                    text = "برای «$query» نتیجه‌ای پیدا نشد. املای عبارت را بررسی کنید.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DelfanPalette.TextSecondary,
-                )
-            } else {
-                Text(
-                    text = "نام فیلم، سریال، ژانر یا بازیگر را وارد کنید.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DelfanPalette.TextSecondary,
-                )
+                query.isNotBlank() && state is RemoteUiState.Success -> {
+                    Text(
+                        text = "برای «$query» نتیجه‌ای پیدا نشد. املای عبارت را بررسی کنید.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
+                query.isBlank() -> {
+                    Text(
+                        text = "نام فیلم، سریال، ژانر یا بازیگر را وارد کنید.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
             }
         }
     }

@@ -4,19 +4,65 @@ import android.app.Application
 import android.content.Context
 import com.delfan.tv.data.LocalSettingsRepository
 import com.delfan.tv.data.SampleDelfanRepository
-import com.delfan.tv.data.UnavailableAuthRepository
+import com.delfan.tv.data.remote.BootstrapConfigProvider
+import com.delfan.tv.data.remote.DelfanApiClient
+import com.delfan.tv.data.remote.DelfanRemoteRepository
+import com.delfan.tv.data.remote.DelfanRemoteStreamResolver
+import com.delfan.tv.data.remote.RemoteAuthRepository
+import com.delfan.tv.data.remote.SecureSessionStore
 import com.delfan.tv.domain.repository.AuthRepository
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.DelfanRepository
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.StreamResolver
 import com.delfan.tv.player.DemoStreamResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Manual dependency container. Keeps UI independent from concrete data sources. */
 class AppContainer(context: Context) {
-    val catalog: DelfanRepository = SampleDelfanRepository()
-    val settings: SettingsRepository = LocalSettingsRepository(context)
-    val auth: AuthRepository = UnavailableAuthRepository()
-    val streams: StreamResolver = DemoStreamResolver(context)
+    private val appContext = context.applicationContext
+    val settings: SettingsRepository = LocalSettingsRepository(appContext)
+    private val http = BootstrapConfigProvider.defaultHttpClient()
+    private val prefs = appContext.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
+    private val sessions = SecureSessionStore(appContext)
+    private val provider = BootstrapConfigProvider(
+        http = http,
+        bootstrapEndpointOverride = prefs.getString(KEY_BOOTSTRAP_OVERRIDE, null)
+            ?: BuildConfig.DELFAN_BOOTSTRAP_URL,
+    )
+    private val client = DelfanApiClient(appContext, http, provider, sessions, settings)
+    private val remoteAuth = RemoteAuthRepository(client, sessions, settings)
+    val auth: AuthRepository = remoteAuth
+    private val remoteCatalog = DelfanRemoteRepository(client, sessions, settings) { remoteAuth.state.value }
+    private val sampleCatalog = SampleDelfanRepository()
+    private val remoteStreams = DelfanRemoteStreamResolver(remoteCatalog)
+    private val demoStreams = DemoStreamResolver(appContext)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        scope.launch { remoteAuth.restore() }
+    }
+
+    fun catalogFor(mode: DataMode): DelfanRepository =
+        if (mode == DataMode.SAMPLE) sampleCatalog else remoteCatalog
+
+    fun streamsFor(mode: DataMode): StreamResolver =
+        if (mode == DataMode.SAMPLE) demoStreams else remoteStreams
+
+    fun endpointSummary(): String = provider.primaryEndpointBase()
+
+    fun setBootstrapOverride(url: String?) {
+        prefs.edit().apply {
+            if (url.isNullOrBlank()) remove(KEY_BOOTSTRAP_OVERRIDE) else putString(KEY_BOOTSTRAP_OVERRIDE, url.trim())
+        }.apply()
+    }
+
+    private companion object {
+        const val KEY_BOOTSTRAP_OVERRIDE = "bootstrap_url_override"
+    }
 }
 
 class DelfanTvApplication : Application() {

@@ -22,7 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,18 +39,21 @@ import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Collection
+import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
-import com.delfan.tv.domain.model.MediaType
-import com.delfan.tv.domain.model.label
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.model.label
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.ContinueWatchingCard
+import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.InfoBadge
+import com.delfan.tv.ui.components.LoadingPane
 import com.delfan.tv.ui.components.PosterArt
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.SectionRow
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
-import com.delfan.tv.ui.components.TvChip
-import com.delfan.tv.ui.components.TvFocusable
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
@@ -60,12 +65,38 @@ fun HomeScreen(
     onOpenCollection: (Collection) -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
 ) {
-    val home = remember { container.catalog.home() }
-    val progress by container.settings.watchProgress.collectAsStateWithLifecycle()
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("home-$mode", mode, reload) {
+        container.catalogFor(mode).home()
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        is RemoteUiState.Success -> HomeContentPane(
+            home = state.data,
+            progress = container.settings.watchProgress.collectAsStateWithLifecycle().value,
+            mode = mode,
+            onOpenItem = onOpenItem,
+            onOpenSearch = onOpenSearch,
+            onPlay = onPlay,
+        )
+    }
+}
+
+@Composable
+private fun HomeContentPane(
+    home: HomeContent,
+    progress: List<WatchProgress>,
+    mode: DataMode,
+    onOpenItem: (MediaItem) -> Unit,
+    onOpenSearch: () -> Unit,
+    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+) {
     val hero = home.hero.firstOrNull()
     val heroFocus = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hero?.id) {
         delay(200)
         runCatching { heroFocus.requestFocus() }
     }
@@ -80,6 +111,7 @@ fun HomeScreen(
             item(key = "hero") {
                 HeroBanner(
                     item = hero,
+                    mode = mode,
                     playFocus = heroFocus,
                     onPlay = { onPlay(hero.id, null) },
                     onDetails = { onOpenItem(hero) },
@@ -102,7 +134,7 @@ fun HomeScreen(
                         items(progress, key = { it.mediaId + (it.episodeId ?: "") }) { p ->
                             ContinueWatchingCard(
                                 progress = p,
-                                item = container.catalog.item(p.mediaId),
+                                item = null,
                                 onClick = { onPlay(p.mediaId, p.episodeId) },
                             )
                         }
@@ -118,9 +150,23 @@ fun HomeScreen(
                 onSeeAll = null,
             )
         }
-        item(key = "sample-note") {
+        if (home.rows.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    text = "سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DelfanPalette.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 48.dp, vertical = 24.dp),
+                )
+            }
+        }
+        item(key = "mode-note") {
             Text(
-                text = "همه عنوان‌ها و توضیحات این نسخه، داده نمونه هستند و از سرور دلفان دریافت نشده‌اند.",
+                text = if (mode == DataMode.REMOTE) {
+                    "این عنوان‌ها از سرور دلفان دریافت شده‌اند. در صورت خطای شبکه، از دکمه تلاش دوباره یا حالت نمونه استفاده کنید."
+                } else {
+                    "همه عنوان‌ها و توضیحات این حالت، داده نمونه هستند و از سرور دلفان دریافت نشده‌اند."
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
                 modifier = Modifier.padding(horizontal = 48.dp, vertical = 16.dp),
@@ -132,6 +178,7 @@ fun HomeScreen(
 @Composable
 private fun HeroBanner(
     item: MediaItem,
+    mode: DataMode,
     playFocus: FocusRequester,
     onPlay: () -> Unit,
     onDetails: () -> Unit,
@@ -144,7 +191,6 @@ private fun HeroBanner(
             .padding(horizontal = 32.dp, vertical = 16.dp)
             .clip(RoundedCornerShape(18.dp)),
     ) {
-        // Full-bleed generated backdrop on the start side.
         PosterArt(
             item = item,
             title = item.title,
@@ -175,7 +221,10 @@ private fun HeroBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InfoBadge(text = "ویژه دلفان", color = DelfanPalette.Accent)
-                InfoBadge(text = "داده نمونه", color = DelfanPalette.Warning)
+                InfoBadge(
+                    text = if (item.isSample) "داده نمونه" else "سرور دلفان",
+                    color = if (item.isSample) DelfanPalette.Warning else DelfanPalette.Good,
+                )
                 InfoBadge(text = item.type.label, color = DelfanPalette.BlueBright)
             }
             Text(
@@ -208,13 +257,15 @@ private fun HeroBanner(
                     )
                 }
             }
-            Text(
-                text = item.description,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(0.72f),
-            )
+            if (item.description.isNotBlank()) {
+                Text(
+                    text = item.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(0.72f),
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,

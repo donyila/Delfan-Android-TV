@@ -1,0 +1,182 @@
+package com.delfan.tv.data.remote
+
+import com.delfan.tv.data.remote.DtoParser.DetailResult
+import com.delfan.tv.data.remote.JsonSupport.array
+import com.delfan.tv.domain.model.CastMember
+import com.delfan.tv.domain.model.Collection
+import com.delfan.tv.domain.model.Genre
+import com.delfan.tv.domain.model.HomeContent
+import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.NewsItem
+import com.delfan.tv.domain.repository.AuthState
+import com.delfan.tv.domain.repository.DelfanRepository
+import com.delfan.tv.domain.repository.SettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+/** API-backed catalogue using the endpoints extracted from the original APK. */
+class DelfanRemoteRepository(
+    private val client: DelfanApiClient,
+    private val store: SecureSessionStore,
+    private val settings: SettingsRepository,
+    private val authState: () -> AuthState,
+) : DelfanRepository {
+
+    private val detailCache = ConcurrentHashMap<String, DetailResult>()
+
+    private suspend fun api(
+        file: String,
+        action: String,
+        params: List<Pair<String, String>> = emptyList(),
+        page: Int? = null,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        client.postApi(file, action, params, page)
+    }
+
+    private suspend fun apiRaw(
+        file: String,
+        action: String,
+        params: List<Pair<String, String>> = emptyList(),
+        page: Int? = null,
+    ): String = withContext(Dispatchers.IO) {
+        client.postApiRaw(file, action, params, page)
+    }
+
+    override suspend fun home(): HomeContent {
+        val obj = api(DelfanProtocol.FILE_VIDEOS, "vitrin")
+        return withContext(Dispatchers.Default) { DtoParser.home(obj.toString()) }
+    }
+
+    override suspend fun allMovies(): List<MediaItem> = listPage("movie")
+
+    override suspend fun allSeries(): List<MediaItem> = listPage("serie")
+
+    private suspend fun listPage(kind: String, page: Int = 1): List<MediaItem> {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "movie_list",
+            params = listOf(
+                "c" to "2",
+                "select_dub" to "",
+                "unselected_genres" to "",
+                "unselected_countryes" to "",
+                "is_movie" to kind,
+            ),
+            page = page,
+        )
+        return DtoParser.mediaList(obj.array("all"))
+    }
+
+    override suspend fun genres(): List<Genre> {
+        val obj = api(DelfanProtocol.FILE_VIDEOS, "list_genre_country")
+        return DtoParser.genreList(obj)
+    }
+
+    override suspend fun collections(): List<Collection> {
+        val obj = api(DelfanProtocol.FILE_VIDEOS, "collection_list", page = 1)
+        return DtoParser.collectionList(obj)
+    }
+
+    override suspend fun collection(id: String): Collection? = collections().firstOrNull { it.id == id }
+
+    override suspend fun collectionItems(id: String): List<MediaItem> {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "collection_show",
+            params = listOf("video_id" to id),
+            page = 1,
+        )
+        return DtoParser.mediaList(obj.array("list"))
+    }
+
+    suspend fun playbackDetail(id: String): DetailResult? {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "detials",
+            params = listOf("id" to id, "is_mobile" to "0"),
+        )
+        val result = withContext(Dispatchers.Default) { DtoParser.detail(obj.toString()) }
+        if (result != null) detailCache[id] = result
+        return result
+    }
+
+    override suspend fun item(id: String): MediaItem? = playbackDetail(id)?.item
+
+    override suspend fun related(mediaId: String): List<MediaItem> {
+        detailCache[mediaId]?.let { return it.related }
+        return playbackDetail(mediaId)?.related.orEmpty()
+    }
+
+    override suspend fun byGenre(genreId: String): List<MediaItem> = filterSearch(genre = genreId, query = "")
+
+    override suspend fun search(query: String): List<MediaItem> {
+        if (query.isBlank()) return emptyList()
+        return filterSearch(genre = "", query = query.trim())
+    }
+
+    private suspend fun filterSearch(genre: String, query: String): List<MediaItem> {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "filter_search",
+            params = listOf(
+                "type" to "",
+                "dub" to "",
+                "genre" to genre,
+                "country" to "",
+                "imdb" to "",
+                "sort_by" to "",
+                "year_from" to "",
+                "year_to" to "",
+                "StateSerie" to "",
+                "search_text" to query,
+            ),
+            page = 1,
+        )
+        return DtoParser.mediaList(obj.array("all"))
+    }
+
+    override suspend fun cast(): List<CastMember> {
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "cast_list",
+            params = listOf("cast_type" to "cast"),
+            page = 1,
+        )
+        return DtoParser.castList(obj.array("movie_list"))
+    }
+
+    override suspend fun news(): List<NewsItem> {
+        val obj = api(DelfanProtocol.FILE_VIDEOS, "mazamin")
+        return DtoParser.newsList(obj)
+    }
+
+    override suspend fun isRemoteAccount(): Boolean =
+        authState() is AuthState.Authenticated && settings.insecureLoginAllowed.value
+
+    override suspend fun setFavorite(mediaId: String, favorite: Boolean): Result<Unit> = runCatching {
+        if (!isRemoteAccount()) throw DelfanApiException.NotAuthenticated()
+        val action = if (favorite) "new" else "del"
+        apiRaw(DelfanProtocol.FILE_FAVS, action, params = listOf("id" to mediaId))
+        Unit
+    }
+
+    override suspend fun favoriteItems(): List<MediaItem> {
+        if (!isRemoteAccount()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val raw = client.postApiRaw(DelfanProtocol.FILE_FAVS, "show", page = 1)
+            val trimmed = raw.trim()
+            val array = when {
+                trimmed.startsWith("[") -> JSONArray(trimmed)
+                trimmed.startsWith("{") -> {
+                    val obj = JSONObject(trimmed)
+                    obj.array("all").let { if (it.length() > 0) it else obj.array("list") }
+                }
+                else -> JSONArray()
+            }
+            DtoParser.mediaList(array)
+        }
+    }
+}

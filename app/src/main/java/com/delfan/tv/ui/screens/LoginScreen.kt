@@ -23,14 +23,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.domain.repository.AuthRepository
 import com.delfan.tv.domain.repository.AuthResult
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.ui.components.OnScreenKeyboard
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
@@ -38,23 +42,32 @@ import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.TvTextField
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class LoginField { USERNAME, PASSWORD }
 
-/**
- * Login UI reconstructed from the original activity_login screen.
- * There is no auth server in this build, so submit shows a clear unavailable
- * state and never fakes a successful login.
- */
+private fun AuthResult.messageText(): String = when (this) {
+    is AuthResult.Success -> message ?: "ورود موفق بود."
+    is AuthResult.InvalidCredentials -> message
+    is AuthResult.Error -> message
+    is AuthResult.Unavailable -> message
+}
+
+/** Login UI reconstructed from activity_login; credentials go only to the server. */
 @Composable
 fun LoginScreen(
     auth: AuthRepository,
+    settings: SettingsRepository,
     onBack: () -> Unit,
 ) {
     var userName by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var activeField by remember { mutableStateOf<LoginField?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val mode by settings.dataMode.collectAsStateWithLifecycle()
+    val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val usernameFocus = remember { FocusRequester() }
     val keyboardFocus = remember { FocusRequester() }
 
@@ -93,10 +106,25 @@ fun LoginScreen(
                 subtitle = "برای ورود، شماره موبایل و رمز عبور خود را وارد کنید",
             )
             Text(
-                text = "توجه: سرور احراز هویت دلفان در این نسخه متصل نیست. فرم زیر برای نمایش رابط کاربری است و ورود واقعی انجام نمی‌شود.",
+                text = when {
+                    mode == DataMode.SAMPLE ->
+                        "در حالت نمونه، سرور احراز هویت متصل نیست و ورود واقعی انجام نمی‌شود."
+                    !insecureAllowed ->
+                        "سرور اصلی دلفان فقط HTTP است و ارسال رمز روی HTTP ناامن است. " +
+                            "تا زمانی که ریسک را صریحاً تأیید نکنید، رمز شما ارسال نمی‌شود."
+                    else ->
+                        "ورود از طریق سرور دلفان انجام می‌شود. رمز فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود؛ " +
+                            "فقط نام کاربری و توکن روی دستگاه به‌صورت رمزنگاری‌شده نگهداری می‌شوند."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.Warning,
             )
+            if (mode == DataMode.REMOTE && !insecureAllowed) {
+                TvButton(
+                    text = "تأیید ریسک و اجازه ارسال روی HTTP (ناامن)",
+                    onClick = { settings.setInsecureLoginAllowed(true) },
+                )
+            }
             TvTextField(
                 label = "شماره موبایل یا نام کاربری",
                 value = userName,
@@ -114,26 +142,30 @@ fun LoginScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
-                    text = "ورود",
+                    text = if (busy) "در حال ارسال…" else "ورود",
                     onClick = {
-                        message = when (
-                            val result = auth.login(userName.trim(), password)
-                        ) {
-                            is AuthResult.Unavailable -> result.message
+                        if (!busy) {
+                            activeField = null
+                            busy = true
+                            scope.launch {
+                                message = auth.login(userName.trim(), password).messageText()
+                                busy = false
+                            }
                         }
-                        activeField = null
                     },
                     style = TvButtonStyle.Primary,
                 )
                 TvButton(
                     text = "ثبت‌نام",
                     onClick = {
-                        message = when (
-                            val result = auth.register(userName.trim(), password)
-                        ) {
-                            is AuthResult.Unavailable -> result.message
+                        if (!busy) {
+                            activeField = null
+                            busy = true
+                            scope.launch {
+                                message = auth.register(userName.trim(), password).messageText()
+                                busy = false
+                            }
                         }
-                        activeField = null
                     },
                 )
             }
@@ -150,7 +182,7 @@ fun LoginScreen(
                 }
             }
             Text(
-                text = "رمز عبور خود را فراموش کرده‌اید؟ بازیابی رمز نیز به سرور دلفان نیاز دارد.",
+                text = "رمز عبور خود را فراموش کرده‌اید؟ بازیابی رمز در این نسخه رابط کاربری ندارد.",
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )

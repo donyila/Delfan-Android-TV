@@ -2,7 +2,6 @@ package com.delfan.tv.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,10 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -41,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -51,9 +51,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.delfan.tv.DelfanTvApplication
 import com.delfan.tv.R
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.navigation.Routes
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.screens.AccountScreen
+import com.delfan.tv.ui.screens.CatalogKind
 import com.delfan.tv.ui.screens.CatalogScreen
 import com.delfan.tv.ui.screens.CollectionDetailScreen
 import com.delfan.tv.ui.screens.CollectionsScreen
@@ -85,6 +87,7 @@ private val railEntries = listOf(
 fun DelfanApp() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as DelfanTvApplication).container }
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -98,6 +101,7 @@ fun DelfanApp() {
         if (showRail) {
             DelfanRail(
                 currentRoute = currentRoute,
+                mode = mode,
                 onNavigate = { route -> navController.navigateTopLevel(route) },
             )
         }
@@ -119,23 +123,23 @@ fun DelfanApp() {
             }
             composable(Routes.MOVIES) {
                 CatalogScreen(
+                    container = container,
                     title = "فیلم‌های سینمایی",
-                    items = container.catalog.allMovies(),
-                    genres = container.catalog.genres(),
+                    kind = CatalogKind.MOVIES,
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                 )
             }
             composable(Routes.SERIES) {
                 CatalogScreen(
+                    container = container,
                     title = "سریال‌ها",
-                    items = container.catalog.allSeries(),
-                    genres = container.catalog.genres(),
+                    kind = CatalogKind.SERIES,
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                 )
             }
             composable(Routes.GENRES) {
                 GenresScreen(
-                    genres = container.catalog.genres(),
+                    container = container,
                     onOpenGenre = { navController.navigate(Routes.genre(it.id)) },
                 )
             }
@@ -144,17 +148,17 @@ fun DelfanApp() {
                 arguments = listOf(navArgument("id") { type = NavType.StringType }),
             ) { entry ->
                 val genreId = entry.arguments?.getString("id").orEmpty()
-                val genre = container.catalog.genres().firstOrNull { it.id == genreId }
                 CatalogScreen(
-                    title = genre?.title ?: "ژانر",
-                    items = container.catalog.byGenre(genreId),
-                    genres = emptyList(),
+                    container = container,
+                    title = "ژانر",
+                    kind = CatalogKind.GENRE,
+                    genreId = genreId,
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                 )
             }
             composable(Routes.COLLECTIONS) {
                 CollectionsScreen(
-                    collections = container.catalog.collections(),
+                    container = container,
                     onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
                 )
             }
@@ -163,17 +167,15 @@ fun DelfanApp() {
                 arguments = listOf(navArgument("id") { type = NavType.StringType }),
             ) { entry ->
                 val collectionId = entry.arguments?.getString("id").orEmpty()
-                val collection = container.catalog.collection(collectionId)
                 CollectionDetailScreen(
-                    collection = collection,
-                    items = collection?.itemIds.orEmpty().mapNotNull { container.catalog.item(it) },
+                    container = container,
+                    collectionId = collectionId,
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                 )
             }
             composable(Routes.SEARCH) {
                 SearchScreen(
-                    repository = container.catalog,
-                    settings = container.settings,
+                    container = container,
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
                 )
             }
@@ -212,9 +214,7 @@ fun DelfanApp() {
             }
             composable(Routes.ACCOUNT) {
                 AccountScreen(
-                    settings = container.settings,
-                    catalog = container.catalog,
-                    auth = container.auth,
+                    container = container,
                     onLogin = { navController.navigate(Routes.LOGIN) },
                     onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
                     onOpenItem = { navController.navigate(Routes.details(it.id)) },
@@ -223,14 +223,15 @@ fun DelfanApp() {
             composable(Routes.LOGIN) {
                 LoginScreen(
                     auth = container.auth,
+                    settings = container.settings,
                     onBack = { navController.popBackStack() },
                 )
             }
             composable(Routes.SETTINGS) {
-                SettingsScreen(settings = container.settings)
+                SettingsScreen(settings = container.settings, container = container)
             }
             composable(Routes.SUPPORT) {
-                SupportScreen(catalog = container.catalog)
+                SupportScreen(container = container)
             }
         }
     }
@@ -247,6 +248,7 @@ private fun NavHostController.navigateTopLevel(route: String) {
 @Composable
 private fun DelfanRail(
     currentRoute: String?,
+    mode: DataMode,
     onNavigate: (String) -> Unit,
 ) {
     Column(
@@ -293,9 +295,9 @@ private fun DelfanRail(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                text = "نسخه آزمایشی تلویزیون",
+                text = if (mode == DataMode.REMOTE) "حالت: سرور دلفان" else "حالت: نمونه آفلاین",
                 style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextMuted,
+                color = if (mode == DataMode.REMOTE) DelfanPalette.Good else DelfanPalette.Warning,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
@@ -338,7 +340,7 @@ private fun RailItem(
             Text(
                 text = entry.label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected || selected) DelfanPalette.TextPrimary else DelfanPalette.TextSecondary,
+                color = if (selected) DelfanPalette.TextPrimary else DelfanPalette.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

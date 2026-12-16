@@ -13,77 +13,108 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.delfan.tv.domain.repository.DelfanRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.components.ErrorPane
+import com.delfan.tv.ui.components.LoadingPane
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
-fun SupportScreen(catalog: DelfanRepository) {
-    val news = remember { catalog.news() }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DelfanPalette.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 40.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ScreenHeading(title = "پشتیبانی و اطلاعیه‌ها", subtitle = "راه‌های ارتباطی و اخبار دلفان")
-
-        Column(
+fun SupportScreen(container: AppContainer) {
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("support-$mode", mode, reload) {
+        container.catalogFor(mode).news()
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        is RemoteUiState.Success -> Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(DelfanPalette.Surface)
-                .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize()
+                .background(DelfanPalette.Background)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 40.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = "ارتباط با پشتیبانی", style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = "آیدی تلگرام پشتیبانی: Delfan_sup@\nکانال اطلاع‌رسانی: t.me/apkclub@",
-                style = MaterialTheme.typography.bodyLarge,
-                color = DelfanPalette.TextPrimary,
-            )
-            Text(
-                text = "در نسخه اصلی، ارسال تیکت و درخواست فیلم از طریق سرور دلفان انجام می‌شود. " +
-                    "در این نسخه سرور متصل نیست، بنابراین فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextSecondary,
-            )
-        }
+            ScreenHeading(title = "پشتیبانی و اطلاعیه‌ها", subtitle = "راه‌های ارتباطی و اخبار دلفان")
 
-        Text(text = "اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
-        news.forEach { item ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(DelfanPalette.Surface)
                     .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = item.title, style = MaterialTheme.typography.titleMedium)
-                Text(text = item.body, style = MaterialTheme.typography.bodyMedium)
+                Text(text = "ارتباط با پشتیبانی", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = item.date,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DelfanPalette.TextMuted,
+                    text = "آیدی تلگرام پشتیبانی: Delfan_sup@\nکانال اطلاع‌رسانی: t.me/apkclub@",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DelfanPalette.TextPrimary,
+                )
+                Text(
+                    text = if (mode == DataMode.REMOTE) {
+                        "اطلاعیه‌ها از سرور دلفان دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است."
+                    } else {
+                        "در حالت نمونه سرور متصل نیست؛ فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DelfanPalette.TextSecondary,
                 )
             }
-        }
 
-        Text(
-            text = "راهنمای کنترل از راه دور: با کلیدهای جهت‌دار حرکت کنید، با OK انتخاب کنید و با Back به صفحه قبل برگردید. " +
-                "در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند.",
-            style = MaterialTheme.typography.labelMedium,
-            color = DelfanPalette.TextMuted,
-            modifier = Modifier.padding(bottom = 20.dp),
-        )
+            Text(text = "اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
+            if (state.data.isEmpty()) {
+                Text(
+                    text = "اطلاعیه‌ای از سرور دریافت نشد.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DelfanPalette.TextSecondary,
+                )
+            }
+            state.data.forEach { item ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(DelfanPalette.Surface)
+                        .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(text = item.title, style = MaterialTheme.typography.titleMedium)
+                    if (item.body.isNotBlank()) {
+                        Text(text = item.body, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (item.date.isNotBlank()) {
+                        Text(
+                            text = item.date,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DelfanPalette.TextMuted,
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "راهنمای کنترل از راه دور: با کلیدهای جهت‌دار حرکت کنید، با OK انتخاب کنید و با Back به صفحه قبل برگردید. " +
+                    "در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند.",
+                style = MaterialTheme.typography.labelMedium,
+                color = DelfanPalette.TextMuted,
+                modifier = Modifier.padding(bottom = 20.dp),
+            )
+        }
     }
 }

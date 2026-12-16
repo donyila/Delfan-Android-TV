@@ -3,6 +3,7 @@ package com.delfan.tv.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,18 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         prefs.getString(KEY_SEARCHES, "").orEmpty().split('\n').filter { it.isNotBlank() }
     )
     override val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
+
+    private val _dataMode = MutableStateFlow(
+        if (prefs.getString(KEY_DATA_MODE, DataMode.REMOTE.name) == DataMode.SAMPLE.name) {
+            DataMode.SAMPLE
+        } else {
+            DataMode.REMOTE
+        }
+    )
+    override val dataMode: StateFlow<DataMode> = _dataMode.asStateFlow()
+
+    private val _insecureLoginAllowed = MutableStateFlow(prefs.getBoolean(KEY_INSECURE_LOGIN, false))
+    override val insecureLoginAllowed: StateFlow<Boolean> = _insecureLoginAllowed.asStateFlow()
 
     override fun setSubtitleScale(scale: Float) {
         _subtitleScale.value = scale
@@ -88,6 +101,16 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         prefs.edit().putString(KEY_SEARCHES, "").apply()
     }
 
+    override fun setDataMode(mode: DataMode) {
+        _dataMode.value = mode
+        prefs.edit().putString(KEY_DATA_MODE, mode.name).apply()
+    }
+
+    override fun setInsecureLoginAllowed(enabled: Boolean) {
+        _insecureLoginAllowed.value = enabled
+        prefs.edit().putBoolean(KEY_INSECURE_LOGIN, enabled).apply()
+    }
+
     private fun persistProgress(list: List<WatchProgress>) {
         val array = JSONArray()
         list.forEach { p ->
@@ -130,5 +153,7 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_FAVORITES = "favorites"
         const val KEY_PROGRESS = "watch_progress"
         const val KEY_SEARCHES = "search_history"
+        const val KEY_DATA_MODE = "data_mode"
+        const val KEY_INSECURE_LOGIN = "insecure_login_allowed"
     }
 }

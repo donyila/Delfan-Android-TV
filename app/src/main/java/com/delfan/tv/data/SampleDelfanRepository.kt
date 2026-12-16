@@ -8,34 +8,39 @@ import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.NewsItem
 import com.delfan.tv.domain.repository.DelfanRepository
 
-/** Offline repository backed by [SampleData]. Replace with an API client later. */
+/** Offline repository backed by [SampleData]. Explicit fallback, never shown as server data. */
 class SampleDelfanRepository : DelfanRepository {
 
     private val everything: List<MediaItem> = SampleData.movies + SampleData.series
     private val genreTitles: Map<String, String> = SampleData.genres.associate { it.id to it.title }
 
-    override fun home(): HomeContent = SampleData.home
+    override suspend fun home(): HomeContent = SampleData.home
 
-    override fun allMovies(): List<MediaItem> = SampleData.movies
+    override suspend fun allMovies(): List<MediaItem> = SampleData.movies
 
-    override fun allSeries(): List<MediaItem> = SampleData.series
+    override suspend fun allSeries(): List<MediaItem> = SampleData.series
 
-    override fun genres(): List<Genre> = SampleData.genres
+    override suspend fun genres(): List<Genre> = SampleData.genres
 
-    override fun collections(): List<Collection> = SampleData.collections
+    override suspend fun collections(): List<Collection> = SampleData.collections
 
-    override fun collection(id: String): Collection? = SampleData.collections.firstOrNull { it.id == id }
+    override suspend fun collection(id: String): Collection? = SampleData.collections.firstOrNull { it.id == id }
 
-    override fun item(id: String): MediaItem? = everything.firstOrNull { it.id == id }
+    override suspend fun collectionItems(id: String): List<MediaItem> {
+        val collection = collection(id) ?: return emptyList()
+        return collection.itemIds.mapNotNull { item(it) }
+    }
 
-    override fun byGenre(genreId: String): List<MediaItem> =
+    override suspend fun item(id: String): MediaItem? = everything.firstOrNull { it.id == id }
+
+    override suspend fun byGenre(genreId: String): List<MediaItem> =
         everything.filter { genreId in it.genres }
 
-    override fun cast(): List<CastMember> = SampleData.cast
+    override suspend fun cast(): List<CastMember> = SampleData.cast
 
-    override fun news(): List<NewsItem> = SampleData.news
+    override suspend fun news(): List<NewsItem> = SampleData.news
 
-    override fun search(query: String): List<MediaItem> {
+    override suspend fun search(query: String): List<MediaItem> {
         val q = normalize(query)
         if (q.isEmpty()) return emptyList()
         return everything.filter { item ->
@@ -45,6 +50,13 @@ class SampleDelfanRepository : DelfanRepository {
                 item.cast.any { normalize(it).contains(q) } ||
                 item.year.toString().contains(q)
         }
+    }
+
+    override suspend fun related(mediaId: String): List<MediaItem> {
+        val item = item(mediaId) ?: return emptyList()
+        return everything
+            .filter { it.id != item.id && it.genres.any { g -> g in item.genres } }
+            .take(8)
     }
 
     private fun normalize(text: String): String = text

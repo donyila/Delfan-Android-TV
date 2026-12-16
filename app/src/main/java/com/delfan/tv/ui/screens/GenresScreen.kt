@@ -16,74 +16,94 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
 import com.delfan.tv.domain.model.Genre
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.components.ErrorPane
+import com.delfan.tv.ui.components.LoadingPane
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvFocusable
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
 fun GenresScreen(
-    genres: List<Genre>,
+    container: AppContainer,
     onOpenGenre: (Genre) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 170.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DelfanPalette.Background),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            ScreenHeading(
-                title = "ژانرها",
-                subtitle = "فیلم و سریال براساس ژانر",
-            )
-        }
-        items(genres, key = { it.id }) { genre ->
-            TvFocusable(
-                onClick = { onOpenGenre(genre) },
-                modifier = Modifier.fillMaxWidth().padding(4.dp),
-                shape = RoundedCornerShape(14.dp),
-                focusedScale = 1.06f,
-                background = DelfanPalette.Surface,
-                focusedBackground = DelfanPalette.Blue,
-                unfocusedBorder = DelfanPalette.Divider,
-                focusedBorder = DelfanPalette.Accent,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp)
-                        .background(
-                            brush = Brush.linearGradient(
-                                listOf(DelfanPalette.BlueDeep, DelfanPalette.SurfaceHigh)
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 18.dp, vertical = 26.dp),
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("genres-$mode", mode, reload) {
+        container.catalogFor(mode).genres()
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        is RemoteUiState.Success -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 170.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DelfanPalette.Background),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ScreenHeading(
+                    title = "ژانرها",
+                    subtitle = if (mode == DataMode.REMOTE) "ژانرهای دریافتی از سرور دلفان" else "فیلم و سریال نمونه براساس ژانر",
+                )
+            }
+            items(state.data, key = { it.id }) { genre ->
+                TvFocusable(
+                    onClick = { onOpenGenre(genre) },
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    focusedScale = 1.06f,
+                    background = DelfanPalette.Surface,
+                    focusedBackground = DelfanPalette.Blue,
+                    unfocusedBorder = DelfanPalette.Divider,
+                    focusedBorder = DelfanPalette.Accent,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp)
+                            .background(
+                                brush = Brush.linearGradient(
+                                    listOf(DelfanPalette.BlueDeep, DelfanPalette.SurfaceHigh)
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .padding(horizontal = 18.dp, vertical = 26.dp),
                     ) {
-                        Text(
-                            text = genre.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = "‹",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = DelfanPalette.Accent,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = genre.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "‹",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = DelfanPalette.Accent,
+                            )
+                        }
                     }
                 }
             }

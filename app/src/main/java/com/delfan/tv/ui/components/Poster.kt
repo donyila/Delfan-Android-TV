@@ -33,6 +33,8 @@ import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.label
 import com.delfan.tv.ui.theme.DelfanPalette
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 
 /** Gradient pairs used to paint offline poster art for sample items. */
 private val PosterPalettes = listOf(
@@ -65,6 +67,7 @@ fun PosterArt(
 ) {
     val colors = PosterPalettes[(item?.accentIndex ?: 0).mod(PosterPalettes.size)]
     val displayTitle = title ?: item?.title.orEmpty()
+    val remoteImage = item?.posterUrl ?: item?.artworkUrl
     Box(
         modifier = modifier
             .aspectRatio(aspectRatio)
@@ -92,7 +95,15 @@ fun PosterArt(
                 size = Size(size.width, size.height),
             )
         }
-        if (showInitial && displayTitle.isNotBlank()) {
+        if (!remoteImage.isNullOrBlank()) {
+            AsyncImage(
+                model = remoteImage,
+                contentDescription = displayTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (remoteImage.isNullOrBlank() && showInitial && displayTitle.isNotBlank()) {
             Text(
                 text = displayTitle.trim().take(1),
                 fontSize = 64.sp,

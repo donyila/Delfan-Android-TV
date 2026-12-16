@@ -26,8 +26,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
 import com.delfan.tv.BuildConfig
 import com.delfan.tv.R
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
@@ -36,9 +38,11 @@ import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
-fun SettingsScreen(settings: SettingsRepository) {
+fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val subtitleScale by settings.subtitleScale.collectAsStateWithLifecycle()
     val autoPlayNext by settings.autoPlayNext.collectAsStateWithLifecycle()
+    val mode by settings.dataMode.collectAsStateWithLifecycle()
+    val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -49,7 +53,49 @@ fun SettingsScreen(settings: SettingsRepository) {
             .padding(horizontal = 40.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ScreenHeading(title = "تنظیمات", subtitle = "تنظیمات قابل استفاده بدون سرور")
+        ScreenHeading(title = "تنظیمات", subtitle = "ترجیح‌های پخش، داده و حساب")
+
+        SettingsCard(title = "حالت داده") {
+            Text(
+                text = "«سرور دلفان» داده‌ها را از API اصلی دریافت می‌کند. «نمونه آفلاین» از داده‌های نمایشی داخل برنامه استفاده می‌کند و هیچ درخواست شبکه‌ای نمی‌فرستد.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvChip(
+                    text = "سرور دلفان",
+                    selected = mode == DataMode.REMOTE,
+                    onClick = { settings.setDataMode(DataMode.REMOTE) },
+                )
+                TvChip(
+                    text = "نمونه آفلاین",
+                    selected = mode == DataMode.SAMPLE,
+                    onClick = { settings.setDataMode(DataMode.SAMPLE) },
+                )
+            }
+        }
+
+        SettingsCard(title = "امنیت ورود (HTTP)") {
+            Text(
+                text = "نشانی سرور: ${container.endpointSummary()}\n" +
+                    "سرور اصلی دلفان فقط HTTP است. رمز عبور و توکن روی HTTP رمزنگاری نمی‌شوند و ممکن است در شبکه خوانده شوند. " +
+                    "به‌صورت پیش‌فرض ارسال رمز و توکن روی HTTP مسدود است.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.Warning,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvChip(
+                    text = "غیرفعال (پیش‌فرض امن)",
+                    selected = !insecureAllowed,
+                    onClick = { settings.setInsecureLoginAllowed(false) },
+                )
+                TvChip(
+                    text = "فعال — ریسک را می‌دانم و اجازه می‌دهم",
+                    selected = insecureAllowed,
+                    onClick = { settings.setInsecureLoginAllowed(true) },
+                )
+            }
+        }
 
         SettingsCard(title = "اندازه زیرنویس") {
             Text(
@@ -70,7 +116,7 @@ fun SettingsScreen(settings: SettingsRepository) {
 
         SettingsCard(title = "پخش خودکار قسمت بعد") {
             Text(
-                text = "این گزینه برای پخش سریال‌ها در آینده (پس از اتصال به سرور) استفاده می‌شود.",
+                text = "این ترجیح برای پخش پیوسته قسمت‌های سریال ذخیره می‌شود.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )
@@ -158,8 +204,12 @@ fun SettingsScreen(settings: SettingsRepository) {
                 }
             }
             Text(
-                text = "این برنامه یک بازسازی مستقل برای تلویزیون است که بر پایه تحلیل بسته اصلی دلفان ساخته شده است. " +
-                    "در این نسخه هیچ سرور، حساب کاربری یا پخش واقعی متصل نیست و همه عنوان‌ها داده نمونه هستند.",
+                text = if (mode == DataMode.REMOTE) {
+                    "این برنامه یک بازسازی مستقل برای تلویزیون است. در حالت سرور دلفان، فهرست، جزئیات، جستجو، مجموعه‌ها و ژانرها از API اصلی دریافت می‌شوند. " +
+                        "پخش فقط وقتی مجاز است که سرور StatePlay را T برگرداند؛ این برنامه محدودیت سرور را دور نمی‌زند."
+                } else {
+                    "این برنامه یک بازسازی مستقل برای تلویزیون است. حالت نمونه آفلاین فعال است و همه عنوان‌ها و ویدیوها داده نمایشی هستند."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )

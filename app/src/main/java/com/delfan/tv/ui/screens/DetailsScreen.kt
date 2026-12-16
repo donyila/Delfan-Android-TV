@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,16 +47,28 @@ import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.label
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.CastCard
+import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.InfoBadge
+import com.delfan.tv.ui.components.LoadingPane
 import com.delfan.tv.ui.components.PosterArt
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.SectionRow
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.TvFocusable
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private data class DetailPayload(
+    val item: MediaItem,
+    val genreTitles: Map<String, String>,
+    val related: List<MediaItem>,
+)
 
 @Composable
 fun DetailsScreen(
@@ -65,37 +78,72 @@ fun DetailsScreen(
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
 ) {
-    val item = remember(mediaId) { container.catalog.item(mediaId) }
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("details-$mediaId-$mode", mode, reload) {
+        val repo = container.catalogFor(mode)
+        val item = repo.item(mediaId) ?: error("این عنوان در سرور پیدا نشد.")
+        val genres = runCatching { repo.genres().associate { it.id to it.title } }.getOrDefault(emptyMap())
+        val related = runCatching { repo.related(mediaId) }.getOrDefault(emptyList())
+        DetailPayload(item, genres, related)
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> Column(
+            modifier = Modifier.fillMaxSize().background(DelfanPalette.Background),
+        ) {
+            Row(modifier = Modifier.padding(horizontal = 36.dp, vertical = 16.dp)) {
+                TvButton(
+                    text = "بازگشت",
+                    onClick = onBack,
+                    style = TvButtonStyle.Ghost,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                )
+            }
+            ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        }
+        is RemoteUiState.Success -> DetailContent(
+            payload = state.data,
+            container = container,
+            mode = mode,
+            onBack = onBack,
+            onPlay = onPlay,
+            onOpenItem = onOpenItem,
+        )
+    }
+}
+
+@Composable
+private fun DetailContent(
+    payload: DetailPayload,
+    container: AppContainer,
+    mode: DataMode,
+    onBack: () -> Unit,
+    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onOpenItem: (MediaItem) -> Unit,
+) {
+    val item = payload.item
     val favorites by container.settings.favorites.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val playFocus = remember { FocusRequester() }
     var notice by remember { mutableStateOf<String?>(null) }
-    var selectedSeason by rememberSaveable(mediaId) { mutableStateOf(1) }
+    var selectedSeason by rememberSaveable(item.id) { mutableStateOf(1) }
+    var remoteFavoriteOverride by remember(item.id, item.isFavorite) { mutableStateOf<Boolean?>(null) }
 
-    LaunchedEffect(mediaId) {
+    LaunchedEffect(item.id) {
         delay(150)
         runCatching { playFocus.requestFocus() }
     }
 
-    if (item == null) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(DelfanPalette.Background).padding(48.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(text = "این عنوان پیدا نشد.", style = MaterialTheme.typography.headlineMedium)
-            TvButton(text = "بازگشت", onClick = onBack, icon = Icons.AutoMirrored.Filled.ArrowBack)
-        }
-        return
+    val isFavorite = remoteFavoriteOverride ?: if (mode == DataMode.REMOTE) {
+        item.isFavorite
+    } else {
+        item.id in favorites
     }
-
-    val isFavorite = item.id in favorites
-    val genreTitles = remember { container.catalog.genres().associate { it.id to it.title } }
+    val genreTitles = payload.genreTitles
     val seasons = item.seasons
     val currentSeason = seasons.firstOrNull { it.number == selectedSeason } ?: seasons.firstOrNull()
-    val related = remember(item.id) {
-        (container.catalog.allMovies() + container.catalog.allSeries())
-            .filter { it.id != item.id && it.genres.any { g -> g in item.genres } }
-            .take(8)
-    }
+    val related = payload.related
 
     LazyColumn(
         modifier = Modifier
@@ -148,8 +196,13 @@ fun DetailsScreen(
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             InfoBadge(text = item.type.label, color = DelfanPalette.BlueBright)
-                            InfoBadge(text = "داده نمونه", color = DelfanPalette.Warning)
-                            item.status?.let { InfoBadge(text = it, color = DelfanPalette.Good) }
+                            InfoBadge(
+                                text = if (mode == DataMode.REMOTE) "سرور دلفان" else "داده نمونه",
+                                color = if (mode == DataMode.REMOTE) DelfanPalette.Good else DelfanPalette.Warning,
+                            )
+                            item.status?.takeIf { it.isNotBlank() }?.let {
+                                InfoBadge(text = it, color = DelfanPalette.Good)
+                            }
                         }
                         Text(
                             text = item.title,
@@ -173,7 +226,7 @@ fun DetailsScreen(
                             MetaChip("IMDb ${formatImdb(item.imdb)}", DelfanPalette.Gold)
                             if (item.type == MediaType.MOVIE) {
                                 item.durationMinutes?.let { MetaChip(formatMinutes(it)) }
-                            } else {
+                            } else if (seasons.isNotEmpty()) {
                                 MetaChip("${seasons.size.toPersianDigits()} فصل")
                             }
                             item.genres.take(3).forEach { id ->
@@ -202,11 +255,33 @@ fun DetailsScreen(
                             TvButton(
                                 text = if (isFavorite) "حذف از علاقه‌مندی" else "افزودن به علاقه‌مندی",
                                 onClick = {
-                                    container.settings.toggleFavorite(item.id)
-                                    notice = if (isFavorite) {
-                                        "از علاقه‌مندی‌های این دستگاه حذف شد."
+                                    if (mode == DataMode.REMOTE) {
+                                        val repo = container.catalogFor(DataMode.REMOTE)
+                                        scope.launch {
+                                            if (repo.isRemoteAccount()) {
+                                                val target = !isFavorite
+                                                repo.setFavorite(item.id, target).onSuccess {
+                                                    remoteFavoriteOverride = target
+                                                    notice = if (target) {
+                                                        "به علاقه‌مندی‌های حساب سرور اضافه شد."
+                                                    } else {
+                                                        "از علاقه‌مندی‌های حساب سرور حذف شد."
+                                                    }
+                                                }.onFailure { error ->
+                                                    notice = error.message ?: "تغییر علاقه‌مندی ناموفق بود."
+                                                }
+                                            } else {
+                                                container.settings.toggleFavorite(item.id)
+                                                notice = "به علاقه‌مندی‌های محلی اضافه شد (برای علاقه‌مندی سرور وارد حساب شوید)."
+                                            }
+                                        }
                                     } else {
-                                        "به علاقه‌مندی‌های این دستگاه اضافه شد. (فقط روی همین دستگاه ذخیره می‌شود)"
+                                        container.settings.toggleFavorite(item.id)
+                                        notice = if (isFavorite) {
+                                            "از علاقه‌مندی‌های نمونه حذف شد."
+                                        } else {
+                                            "به علاقه‌مندی‌های نمونه اضافه شد."
+                                        }
                                     }
                                 },
                                 icon = Icons.Filled.Favorite,
@@ -214,7 +289,11 @@ fun DetailsScreen(
                             TvButton(
                                 text = "پخش تیزر",
                                 onClick = {
-                                    notice = "تیزر برای این محتوای نمونه در دسترس نیست. پخش تیزر به سرور دلفان نیاز دارد."
+                                    notice = if (!item.trailerUrl.isNullOrBlank() && mode == DataMode.REMOTE) {
+                                        "لینک تیزر از سرور دریافت شد، اما پخش مستقیم تیزر در این نسخه به صفحه پخش وصل نشده است."
+                                    } else {
+                                        "تیزر برای این عنوان در دسترس نیست."
+                                    }
                                 },
                                 icon = Icons.Filled.Star,
                             )
@@ -236,12 +315,22 @@ fun DetailsScreen(
                         color = DelfanPalette.Accent,
                     )
                 }
-                Text(text = "داستان", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = item.description,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DelfanPalette.TextPrimary,
-                )
+                if (mode == DataMode.REMOTE && !item.statePlay) {
+                    Text(
+                        text = "پخش آنلاین برای این عنوان با وضعیت حساب فعلی غیرفعال است (StatePlay=F). " +
+                            "این برنامه محدودیت سرور را دور نمی‌زند.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DelfanPalette.Warning,
+                    )
+                }
+                if (item.description.isNotBlank()) {
+                    Text(text = "داستان", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = item.description,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = DelfanPalette.TextPrimary,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     item.countries.take(2).forEach { MetaChip("کشور: $it") }
                     item.dubbing?.let { MetaChip("صداگذاری: $it") }
@@ -300,7 +389,7 @@ fun DetailsScreen(
                             CastCard(
                                 name = name,
                                 onClick = {
-                                    notice = "صفحه بازیگران در این نسخه نمایشی است."
+                                    notice = "صفحه جزئیات بازیگر در این نسخه پیاده‌سازی نشده است."
                                 },
                             )
                         }
@@ -384,19 +473,23 @@ private fun EpisodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (episode.durationMinutes > 0) {
+                    Text(
+                        text = formatMinutes(episode.durationMinutes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
+            }
+            if (episode.description.isNotBlank()) {
                 Text(
-                    text = formatMinutes(episode.durationMinutes),
+                    text = episode.description,
                     style = MaterialTheme.typography.labelMedium,
                     color = DelfanPalette.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = episode.description,
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

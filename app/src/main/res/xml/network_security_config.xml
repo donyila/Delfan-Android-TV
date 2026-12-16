@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The original Delfan backend and its poster/stream CDNs use plain HTTP.
+  Cleartext is therefore permitted for public catalogue and media transport,
+  matching the original APK. TLS validation stays at the system default.
+  Account passwords and tokens are NOT sent over HTTP unless the user turns
+  on the explicit insecure-login acknowledgement in Settings.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

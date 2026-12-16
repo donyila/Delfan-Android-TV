@@ -1,5 +1,6 @@
 package com.delfan.tv.domain.repository
 
+import android.net.Uri
 import com.delfan.tv.domain.model.CastMember
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.Genre
@@ -9,31 +10,44 @@ import com.delfan.tv.domain.model.NewsItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+/** Which data source the UI should use. */
+enum class DataMode { REMOTE, SAMPLE }
+
 /**
- * Catalogue boundary. The UI only talks to this interface, so a real Delfan API
- * client can replace the bundled sample implementation later.
+ * Catalogue boundary. Both the offline sample repository and the real Delfan
+ * API repository implement it; the UI only talks to this interface.
  */
 interface DelfanRepository {
-    fun home(): HomeContent
-    fun allMovies(): List<MediaItem>
-    fun allSeries(): List<MediaItem>
-    fun genres(): List<Genre>
-    fun collections(): List<Collection>
-    fun collection(id: String): Collection?
-    fun item(id: String): MediaItem?
-    fun byGenre(genreId: String): List<MediaItem>
-    fun cast(): List<CastMember>
-    fun news(): List<NewsItem>
-    fun search(query: String): List<MediaItem>
+    suspend fun home(): HomeContent
+    suspend fun allMovies(): List<MediaItem>
+    suspend fun allSeries(): List<MediaItem>
+    suspend fun genres(): List<Genre>
+    suspend fun collections(): List<Collection>
+    suspend fun collection(id: String): Collection?
+    suspend fun collectionItems(id: String): List<MediaItem>
+    suspend fun item(id: String): MediaItem?
+    suspend fun byGenre(genreId: String): List<MediaItem>
+    suspend fun cast(): List<CastMember>
+    suspend fun news(): List<NewsItem>
+    suspend fun search(query: String): List<MediaItem>
+    suspend fun related(mediaId: String): List<MediaItem>
+
+    /** True when this repository can change favorites on the server. */
+    suspend fun isRemoteAccount(): Boolean = false
+    suspend fun setFavorite(mediaId: String, favorite: Boolean): Result<Unit> = Result.success(Unit)
+    suspend fun favoriteItems(): List<MediaItem> = emptyList()
 }
 
-/** User preferences that really work offline. */
+/** User preferences that work offline. */
 interface SettingsRepository {
     val subtitleScale: StateFlow<Float>
     val autoPlayNext: StateFlow<Boolean>
     val favorites: StateFlow<Set<String>>
     val watchProgress: StateFlow<List<com.delfan.tv.domain.model.WatchProgress>>
     val searchHistory: StateFlow<List<String>>
+    val dataMode: StateFlow<DataMode>
+    /** Explicit acknowledgement required before credentials/tokens go over HTTP. */
+    val insecureLoginAllowed: StateFlow<Boolean>
 
     fun setSubtitleScale(scale: Float)
     fun setAutoPlayNext(enabled: Boolean)
@@ -44,36 +58,59 @@ interface SettingsRepository {
     fun clearFavorites()
     fun addSearchQuery(query: String)
     fun clearSearchHistory()
+    fun setDataMode(mode: DataMode)
+    fun setInsecureLoginAllowed(enabled: Boolean)
 }
 
-/** Authentication boundary. No backend is available in this build. */
 sealed interface AuthState {
+    data object Loading : AuthState
     data object Guest : AuthState
+    data class Authenticated(
+        val userName: String,
+        val displayName: String? = null,
+        val subscriptionStatus: String? = null,
+        val subscriptionActive: Boolean = false,
+        val message: String? = null,
+    ) : AuthState
+    data class Error(val message: String) : AuthState
     data class Unavailable(val message: String) : AuthState
 }
 
 sealed interface AuthResult {
+    data class Success(val message: String? = null) : AuthResult
+    data class InvalidCredentials(val message: String) : AuthResult
+    data class Error(val message: String) : AuthResult
     data class Unavailable(val message: String) : AuthResult
 }
 
 interface AuthRepository {
     val state: StateFlow<AuthState>
-    fun login(userName: String, password: String): AuthResult
-    fun register(userName: String, password: String): AuthResult
+    suspend fun login(userName: String, password: String): AuthResult
+    suspend fun register(userName: String, password: String): AuthResult
+    suspend fun refresh(): AuthResult
+    fun logout()
 }
 
-/** Playback source boundary. A future API or CDN integration implements this. */
+/** Playback source boundary. */
 sealed interface StreamSource {
     val label: String
+    val subtitleUrl: String? get() = null
 
     /** A legally usable, bundled sample clip shipped in assets/demo. */
     data class DemoAsset(val assetPath: String, override val label: String) : StreamSource
 
-    /** A real remote URL supplied later by an authorised backend. */
-    data class Remote(val url: String, override val label: String) : StreamSource
+    /** A real remote URL supplied by the original Delfan API. */
+    data class Remote(
+        val url: String,
+        override val label: String,
+        override val subtitleUrl: String? = null,
+    ) : StreamSource
 }
 
 interface StreamResolver {
-    /** Returns null when no legitimate source is configured for this item. */
-    fun resolve(mediaId: String, episodeId: String?): StreamSource?
+    /** Failure carries a user-facing reason (network, restriction, no stream). */
+    suspend fun resolve(mediaId: String, episodeId: String?): Result<StreamSource?>
 }
+
+/** Small helper retained for compatibility with the API URL contract. */
+internal fun encodeQuery(value: String): String = Uri.encode(value)

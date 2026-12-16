@@ -16,17 +16,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.components.ErrorPane
+import com.delfan.tv.ui.components.LoadingPane
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvFocusable
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 
 private val collectionGradients = listOf(
@@ -38,31 +49,40 @@ private val collectionGradients = listOf(
 
 @Composable
 fun CollectionsScreen(
-    collections: List<Collection>,
+    container: AppContainer,
     onOpenCollection: (Collection) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 300.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DelfanPalette.Background),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            ScreenHeading(
-                title = "کالکشن‌ها",
-                subtitle = "مجموعه‌های منتخب دلفان",
-            )
-        }
-        items(collections, key = { it.id }) { collection ->
-            val index = collections.indexOf(collection)
-            CollectionCard(
-                collection = collection,
-                gradient = collectionGradients[index.mod(collectionGradients.size)],
-                onClick = { onOpenCollection(collection) },
-            )
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("collections-$mode", mode, reload) {
+        container.catalogFor(mode).collections()
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        is RemoteUiState.Success -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 300.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DelfanPalette.Background),
+            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                ScreenHeading(
+                    title = "کالکشن‌ها",
+                    subtitle = if (mode == DataMode.REMOTE) "مجموعه‌های منتخب سرور دلفان" else "مجموعه‌های داده نمونه",
+                )
+            }
+            items(state.data, key = { it.id }) { collection ->
+                val index = state.data.indexOf(collection)
+                CollectionCard(
+                    collection = collection,
+                    gradient = collectionGradients[index.mod(collectionGradients.size)],
+                    onClick = { onOpenCollection(collection) },
+                )
+            }
         }
     }
 }
@@ -97,15 +117,21 @@ private fun CollectionCard(
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                 )
+                if (collection.description.isNotBlank()) {
+                    Text(
+                        text = collection.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    text = collection.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${collection.itemIds.size.toPersianDigits()} عنوان",
+                    text = if (collection.itemIds.isNotEmpty()) {
+                        "${collection.itemIds.size.toPersianDigits()} عنوان"
+                    } else {
+                        "برای دیدن عنوان‌ها انتخاب کنید"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.75f),
                 )
@@ -116,15 +142,32 @@ private fun CollectionCard(
 
 @Composable
 fun CollectionDetailScreen(
-    collection: Collection?,
-    items: List<MediaItem>,
+    container: AppContainer,
+    collectionId: String,
     onOpenItem: (MediaItem) -> Unit,
 ) {
-    CatalogScreen(
-        title = collection?.title ?: "کالکشن",
-        items = items,
-        genres = emptyList(),
-        onOpenItem = onOpenItem,
-        subtitle = collection?.description,
-    )
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = loadState("collection-$collectionId-$mode", mode, reload) {
+        val repo = container.catalogFor(mode)
+        val collection = repo.collection(collectionId)
+        val items = repo.collectionItems(collectionId)
+        collection to items
+    }
+    when (state) {
+        is RemoteUiState.Loading -> LoadingPane(mode)
+        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+        is RemoteUiState.Success -> {
+            val (collection, items) = state.data
+            CatalogScreen(
+                container = container,
+                title = collection?.title ?: "کالکشن",
+                kind = CatalogKind.GENRE,
+                genreId = collectionId,
+                onOpenItem = onOpenItem,
+                subtitle = collection?.description?.takeIf { it.isNotBlank() } ?: "${items.size.toPersianDigits()} عنوان",
+                itemsOverride = items,
+            )
+        }
+    }
 }

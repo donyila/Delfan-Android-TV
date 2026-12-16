@@ -20,38 +20,77 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.MediaItem
-import com.delfan.tv.domain.repository.AuthRepository
-import com.delfan.tv.domain.repository.DelfanRepository
-import com.delfan.tv.domain.repository.SettingsRepository
+import com.delfan.tv.domain.repository.AuthResult
+import com.delfan.tv.domain.repository.AuthState
+import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.ContinueWatchingCard
 import com.delfan.tv.ui.components.PosterCard
+import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
+import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun AccountScreen(
-    settings: SettingsRepository,
-    catalog: DelfanRepository,
-    auth: AuthRepository,
+    container: AppContainer,
     onLogin: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
 ) {
-    val favorites by settings.favorites.collectAsStateWithLifecycle()
+    val settings = container.settings
+    val mode by settings.dataMode.collectAsStateWithLifecycle()
+    val localFavorites by settings.favorites.collectAsStateWithLifecycle()
     val progress by settings.watchProgress.collectAsStateWithLifecycle()
-    val authState by auth.state.collectAsStateWithLifecycle()
+    val authState by container.auth.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var remoteReload by remember { mutableStateOf(0) }
+    val loggedIn = mode == DataMode.REMOTE && authState is AuthState.Authenticated
 
-    val favoriteItems = remember(favorites) { favorites.mapNotNull { catalog.item(it) } }
+    val remoteFavoritesState = loadState(
+        key = "remote-favorites-$mode-${(authState as? AuthState.Authenticated)?.userName}-$remoteReload",
+        mode = mode,
+        reload = remoteReload,
+    ) {
+        if (loggedIn) container.catalogFor(DataMode.REMOTE).favoriteItems() else emptyList()
+    }
+    val localFavoriteIds = localFavorites.toList()
+    val localFavoritesState = loadState(
+        key = "local-favorites-$mode-$localFavoriteIds-$loggedIn",
+        mode = mode,
+        reload = 0,
+    ) {
+        if (loggedIn) {
+            emptyList()
+        } else {
+            val repo = container.catalogFor(mode)
+            localFavoriteIds.mapNotNull { id -> runCatching { repo.item(id) }.getOrNull() }
+        }
+    }
+    val progressIds = progress.map { it.mediaId + ":" + (it.episodeId ?: "") }
+    val progressState = loadState("progress-items-$mode-$progressIds", mode, 0) {
+        val repo = container.catalogFor(mode)
+        progress.associate { p -> p.mediaId to runCatching { repo.item(p.mediaId) }.getOrNull() }
+    }
+    val favoriteItems: List<MediaItem> = when {
+        loggedIn -> (remoteFavoritesState as? RemoteUiState.Success)?.data.orEmpty()
+        else -> (localFavoritesState as? RemoteUiState.Success)?.data.orEmpty()
+    }
+    val progressItems: Map<String, MediaItem?> =
+        (progressState as? RemoteUiState.Success)?.data.orEmpty()
 
     Column(
         modifier = Modifier
@@ -72,38 +111,100 @@ fun AccountScreen(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = "وارد حساب کاربری نشده‌اید", style = MaterialTheme.typography.titleLarge)
-            Text(
-                text = "در نسخه اصلی دلفان، ورود، ثبت‌نام و خرید اشتراک از طریق سرور انجام می‌شود. " +
-                    "در این بازسازی، سرور در دسترس نیست؛ بنابراین ورود واقعی و وضعیت اشتراک فعال نیست.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextSecondary,
-            )
-            Text(
-                text = "وضعیت اشتراک: فاقد اشتراک (نیازمند اتصال به سرور)",
-                style = MaterialTheme.typography.labelLarge,
-                color = DelfanPalette.Warning,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                TvButton(
-                    text = "ورود به حساب کاربری",
-                    onClick = onLogin,
-                    style = TvButtonStyle.Primary,
-                )
-                TvButton(text = "ثبت‌نام", onClick = onLogin)
-            }
-            if (authState is com.delfan.tv.domain.repository.AuthState.Unavailable) {
+            if (mode == DataMode.SAMPLE) {
+                Text(text = "حالت نمونه فعال است", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "وضعیت احراز هویت: سرور در دسترس نیست",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DelfanPalette.TextMuted,
+                    text = "در حالت نمونه، سرور احراز هویت و حساب کاربری متصل نیست. برای ورود، حالت داده را در تنظیمات به «سرور دلفان» تغییر دهید.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DelfanPalette.TextSecondary,
                 )
+            } else {
+                when (val state = authState) {
+                    is AuthState.Loading -> {
+                        Text(text = "در حال بررسی وضعیت حساب…", style = MaterialTheme.typography.titleLarge)
+                    }
+                    is AuthState.Guest -> {
+                        Text(text = "وارد حساب کاربری نشده‌اید", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = "برای ورود، ثبت‌نام و مشاهده وضعیت اشتراک از دکمه‌های زیر استفاده کنید. اطلاعات ورود فقط به سرور دلفان ارسال می‌شود.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DelfanPalette.TextSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            TvButton(text = "ورود به حساب کاربری", onClick = onLogin, style = TvButtonStyle.Primary)
+                            TvButton(text = "ثبت‌نام", onClick = onLogin)
+                        }
+                    }
+                    is AuthState.Unavailable -> {
+                        Text(text = "حساب سرور در دسترس نیست", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DelfanPalette.TextSecondary,
+                        )
+                    }
+                    is AuthState.Error -> {
+                        Text(text = "وضعیت حساب نیاز به بررسی دارد", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DelfanPalette.Warning,
+                        )
+                        TvButton(text = "ورود به حساب کاربری", onClick = onLogin, style = TvButtonStyle.Primary)
+                    }
+                    is AuthState.Authenticated -> {
+                        Text(
+                            text = "حساب: ${state.displayName ?: state.userName}",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            text = "نام کاربری: ${state.userName}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DelfanPalette.TextSecondary,
+                        )
+                        Text(
+                            text = "وضعیت اشتراک: " + when {
+                                state.subscriptionActive -> "فعال"
+                                !state.subscriptionStatus.isNullOrBlank() -> state.subscriptionStatus!!
+                                else -> "نامشخص (برای بررسی، وضعیت حساب را به‌روزرسانی کنید)"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (state.subscriptionActive) DelfanPalette.Good else DelfanPalette.Warning,
+                        )
+                        state.message?.let {
+                            Text(it, style = MaterialTheme.typography.labelMedium, color = DelfanPalette.TextMuted)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+                            TvButton(
+                                text = "به‌روزرسانی وضعیت حساب",
+                                onClick = {
+                                    scope.launch {
+                                        message = when (val result = container.auth.refresh()) {
+                                            is AuthResult.Success -> result.message ?: "وضعیت حساب به‌روز شد."
+                                            is AuthResult.InvalidCredentials -> result.message
+                                            is AuthResult.Error -> result.message
+                                            is AuthResult.Unavailable -> result.message
+                                        }
+                                    }
+                                },
+                            )
+                            TvButton(
+                                text = "خروج از حساب",
+                                onClick = {
+                                    container.auth.logout()
+                                    message = "از حساب کاربری خارج شدید."
+                                },
+                                style = TvButtonStyle.Ghost,
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "علاقه‌مندی‌های این دستگاه",
+                text = if (loggedIn) "علاقه‌مندی‌های حساب سرور" else "علاقه‌مندی‌های این دستگاه",
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
@@ -111,7 +212,7 @@ fun AccountScreen(
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )
-            if (favoriteItems.isNotEmpty()) {
+            if (!loggedIn && favoriteItems.isNotEmpty()) {
                 TvButton(
                     text = "پاک کردن علاقه‌مندی‌ها",
                     onClick = {
@@ -121,13 +222,24 @@ fun AccountScreen(
                     style = TvButtonStyle.Ghost,
                 )
             }
+            if (loggedIn) {
+                TvButton(
+                    text = "به‌روزرسانی فهرست",
+                    onClick = { remoteReload++ },
+                    style = TvButtonStyle.Ghost,
+                )
+            }
         }
         if (favoriteItems.isEmpty()) {
+            val error = (if (loggedIn) remoteFavoritesState else localFavoritesState) as? RemoteUiState.Error
             Text(
-                text = "هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌اید. از صفحه جزئیات هر عنوان، دکمه «افزودن به علاقه‌مندی» را انتخاب کنید. " +
-                    "این فهرست فقط روی همین دستگاه ذخیره می‌شود.",
+                text = error?.message ?: if (loggedIn) {
+                    "فهرست علاقه‌مندی‌های سرور خالی است یا هنوز دریافت نشده است."
+                } else {
+                    "هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌اید. از صفحه جزئیات هر عنوان، دکمه «افزودن به علاقه‌مندی» را انتخاب کنید."
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextSecondary,
+                color = if (error != null) DelfanPalette.Warning else DelfanPalette.TextSecondary,
             )
         } else {
             LazyRow(
@@ -140,7 +252,7 @@ fun AccountScreen(
             }
         }
 
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(text = "آخرین بازدیدها", style = MaterialTheme.typography.titleLarge)
             if (progress.isNotEmpty()) {
                 TvButton(
@@ -167,7 +279,7 @@ fun AccountScreen(
                 items(progress, key = { it.mediaId + (it.episodeId ?: "") }) { p ->
                     ContinueWatchingCard(
                         progress = p,
-                        item = catalog.item(p.mediaId),
+                        item = progressItems[p.mediaId],
                         onClick = { onPlay(p.mediaId, p.episodeId) },
                     )
                 }

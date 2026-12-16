@@ -10,12 +10,31 @@ val MediaType.label: String
         MediaType.SERIES -> "سریال"
     }
 
+/**
+ * One playable link returned by the original API.
+ * The URL is an intermediate play-link that redirects to the media file.
+ */
+data class StreamOption(
+    val id: String,
+    val name: String,
+    val url: String,
+    val end: String = "",
+    val subtitleUrl: String? = null,
+    val videoSize: String? = null,
+    /** Button mode string from the server, e.g. TFF / TFT. Do not invent transforms. */
+    val playMode: String? = null,
+    val playAllowed: Boolean = false,
+    val downloadAllowed: Boolean = false,
+)
+
 data class Episode(
     val id: String,
     val number: Int,
     val title: String,
     val description: String,
     val durationMinutes: Int,
+    val streams: List<StreamOption> = emptyList(),
+    val thumbnailUrl: String? = null,
 )
 
 data class Season(
@@ -29,7 +48,7 @@ data class Season(
  *
  * Field names follow the JSON keys discovered in the original APK
  * (videos_id, title, year, imdb, thumbnail_url, poster, des, genre, country, ...)
- * so a future API mapper can fill this model without UI changes.
+ * so the remote mapper can fill this model without UI changes.
  */
 data class MediaItem(
     val id: String,
@@ -44,12 +63,19 @@ data class MediaItem(
     val description: String = "",
     val cast: List<String> = emptyList(),
     val seasons: List<Season> = emptyList(),
+    val streams: List<StreamOption> = emptyList(),
     val status: String? = null,
     val dubbing: String? = null,
     val featured: Boolean = false,
     val accentIndex: Int = 0,
     val collectionIds: List<String> = emptyList(),
-    /** All bundled entries are demonstration data until a real API is connected. */
+    val posterUrl: String? = null,
+    val artworkUrl: String? = null,
+    val trailerUrl: String? = null,
+    val statePlay: Boolean = false,
+    val stateDownload: Boolean = false,
+    val isFavorite: Boolean = false,
+    /** True only for locally bundled demonstration data. */
     val isSample: Boolean = true,
 )
 
@@ -60,9 +86,15 @@ data class Collection(
     val title: String,
     val description: String,
     val itemIds: List<String>,
+    val posterUrl: String? = null,
 )
 
-data class CastMember(val id: String, val name: String, val role: String)
+data class CastMember(
+    val id: String,
+    val name: String,
+    val role: String,
+    val imageUrl: String? = null,
+)
 
 data class ContentRow(val id: String, val title: String, val items: List<MediaItem>)
 

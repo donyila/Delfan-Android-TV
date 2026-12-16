@@ -2,9 +2,9 @@ name: Android TV Build
 
 on:
   push:
-    branches: [ "tv-rebuild", "main" ]
+    branches: [ "tv-rebuild", "main", "tv-api-integration" ]
   pull_request:
-    branches: [ "tv-rebuild", "main" ]
+    branches: [ "tv-rebuild", "main", "tv-api-integration" ]
   workflow_dispatch:
 
 concurrency:
@@ -54,8 +54,8 @@ jobs:
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Run unit tests and build debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
       - name: Verify APK and TV manifest
         run: |
