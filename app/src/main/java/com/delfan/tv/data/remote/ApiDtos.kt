@@ -335,8 +335,10 @@ object DtoParser {
                 subtitleUrl = subtitle,
                 videoSize = row.stringOrNull("video_size"),
                 playMode = playMode.ifBlank { null },
-                // Server StatePlay is authoritative. A button flag alone is not enough.
-                playAllowed = statePlay && onlineButton,
+                // The original app shows the online play button from the BtnPlayOnline
+                // flag (first character T). Server StatePlay is a global/account
+                // flag and does not gate guest playback in the original client.
+                playAllowed = onlineButton,
                 downloadAllowed = stateDownload && row.string("BtnDownloaderInner").startsWith("T"),
             )
         }

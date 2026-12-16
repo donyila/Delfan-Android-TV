@@ -37,6 +37,7 @@ class RemoteAuthRepository(
             return@withContext
         }
         val stored = store.load()
+        if (stored == null) runCatching { client.resetSession() }
         _state.value = if (stored != null) {
             AuthState.Authenticated(
                 userName = stored.userName,
@@ -177,6 +178,7 @@ class RemoteAuthRepository(
 
     override fun logout() {
         store.clear()
+        runCatching { kotlinx.coroutines.runBlocking { client.resetSession() } }
         _state.value = AuthState.Guest
     }
 }

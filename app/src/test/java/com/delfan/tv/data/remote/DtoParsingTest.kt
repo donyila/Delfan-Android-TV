@@ -85,7 +85,7 @@ class DtoParsingTest {
     }
 
     @Test
-    fun movieDetailParsesStreamLinksAndRespectsStatePlay() {
+    fun movieDetailParsesStreamLinksAndButtonMode() {
         val raw = movieDetailJson(statePlay = "F", btnOnline = "TFF", subtitle = "")
         val result = DtoParser.detail(raw)
         assertNotNull(result)
@@ -94,9 +94,17 @@ class DtoParsingTest {
         assertEquals("مارسوپیلامی", item.title)
         assertEquals(2, item.streams.size)
         assertFalse(item.statePlay)
-        assertFalse(item.streams[0].playAllowed)
+        // Guest playback is allowed by the BtnPlayOnline flag even when StatePlay=F.
+        assertTrue(item.streams[0].playAllowed)
         assertEquals("TFF", item.streams[0].playMode)
         assertEquals("http://play/link1", item.streams[0].url)
+    }
+
+    @Test
+    fun movieDetailDeniesStreamWhenButtonModeDisabled() {
+        val raw = movieDetailJson(statePlay = "F", btnOnline = "FFF", subtitle = "")
+        val item = DtoParser.detail(raw)!!.item
+        assertFalse(item.streams[0].playAllowed)
     }
 
     @Test

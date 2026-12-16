@@ -96,7 +96,7 @@ class DelfanRemoteRepository(
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "detials",
-            params = listOf("id" to id, "is_mobile" to "0"),
+            params = listOf("id" to id, "is_mobile" to "1"),
         )
         val result = withContext(Dispatchers.Default) { DtoParser.detail(obj.toString()) }
         if (result != null) detailCache[id] = result

@@ -38,7 +38,7 @@ class AppContainer(context: Context) {
     val auth: AuthRepository = remoteAuth
     private val remoteCatalog = DelfanRemoteRepository(client, sessions, settings) { remoteAuth.state.value }
     private val sampleCatalog = SampleDelfanRepository()
-    private val remoteStreams = DelfanRemoteStreamResolver(remoteCatalog)
+    private val remoteStreams = DelfanRemoteStreamResolver { remoteCatalog.playbackDetail(it) }
     private val demoStreams = DemoStreamResolver(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
