@@ -18,7 +18,11 @@ class DelfanRemoteStreamResolver(
     private val playbackDetail: suspend (String) -> DetailResult?,
 ) : StreamResolver {
 
-    override suspend fun resolve(mediaId: String, episodeId: String?): Result<StreamSource?> {
+    override suspend fun resolve(
+        mediaId: String,
+        episodeId: String?,
+        preferredStreamId: String?,
+    ): Result<StreamSource?> {
         return try {
             val detail = playbackDetail(mediaId)
                 ?: return Result.failure(DelfanApiException.Parse())
@@ -34,10 +38,17 @@ class DelfanRemoteStreamResolver(
                     DelfanApiException.PlaybackRestricted("برای این عنوان هیچ لینک پخشی از سرور دریافت نشد.")
                 )
             }
-            val option = options.firstOrNull { it.playAllowed }
-                ?: return Result.failure(
-                    DelfanApiException.PlaybackRestricted("هیچ لینک پخش آنلاین مجاز برای این عنوان وجود ندارد.")
-                )
+            val option = if (preferredStreamId != null) {
+                options.firstOrNull { it.id == preferredStreamId && it.playAllowed }
+                    ?: return Result.failure(
+                        DelfanApiException.PlaybackRestricted("کیفیت انتخاب شده دیگر در دسترس نیست.")
+                    )
+            } else {
+                options.firstOrNull { it.playAllowed }
+                    ?: return Result.failure(
+                        DelfanApiException.PlaybackRestricted("هیچ لینک پخش آنلاین مجاز برای این عنوان وجود ندارد.")
+                    )
+            }
             val mode = option.playMode.orEmpty()
             val resolvedUrl = if (mode == "TFT" || mode == "TTT") {
                 option.url + option.end + "&s=mpp"

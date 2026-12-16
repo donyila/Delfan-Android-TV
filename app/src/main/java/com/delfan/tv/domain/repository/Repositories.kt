@@ -109,7 +109,11 @@ sealed interface StreamSource {
 
 interface StreamResolver {
     /** Failure carries a user-facing reason (network, restriction, no stream). */
-    suspend fun resolve(mediaId: String, episodeId: String?): Result<StreamSource?>
+    suspend fun resolve(
+        mediaId: String,
+        episodeId: String? = null,
+        preferredStreamId: String? = null,
+    ): Result<StreamSource?>
 }
 
 /** Small helper retained for compatibility with the API URL contract. */

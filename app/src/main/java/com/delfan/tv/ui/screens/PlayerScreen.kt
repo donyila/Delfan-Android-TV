@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.view.KeyEvent
+import android.util.Log
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -77,20 +78,27 @@ fun PlayerScreen(
     val mediaState = loadState("player-media-$mediaId-$mode", mode, 0) {
         container.catalogFor(mode).item(mediaId)
     }
+    var currentEpisodeId by remember { mutableStateOf(episodeId) }
     val media = (mediaState as? RemoteUiState.Success)?.data
-    val episode = remember(media, episodeId) {
-        media?.seasons?.flatMap { it.episodes }?.firstOrNull { it.id == episodeId }
+    val episode = remember(media, currentEpisodeId) {
+        media?.seasons?.flatMap { it.episodes }?.firstOrNull { it.id == currentEpisodeId }
     }
-    var sourceResult by remember(mediaId, episodeId, mode) {
+    val episodes = remember(media) { media?.seasons?.flatMap { it.episodes }.orEmpty() }
+    val currentEpisodeIndex = episodes.indexOfFirst { it.id == currentEpisodeId }
+    var selectedQualityId by remember(currentEpisodeId) { mutableStateOf<String?>(null) }
+    var pendingSeekMs by remember { mutableStateOf(0L) }
+    var qualityPanel by remember { mutableStateOf(false) }
+    var sourceResult by remember(mediaId, currentEpisodeId, selectedQualityId, mode) {
         mutableStateOf<Result<StreamSource?>?>(null)
     }
     val source = sourceResult?.getOrNull()
     val title = media?.title ?: "پخش"
     val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
+    val qualities = episode?.streams ?: media?.streams ?: emptyList()
 
-    LaunchedEffect(mediaId, episodeId, mode) {
-        sourceResult = container.streamsFor(mode).resolve(mediaId, episodeId)
+    LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode) {
+        sourceResult = container.streamsFor(mode).resolve(mediaId, currentEpisodeId, selectedQualityId)
     }
 
     val player = remember {
@@ -108,6 +116,12 @@ fun PlayerScreen(
             )
             setShutterBackgroundColor(android.graphics.Color.BLACK)
         }
+    }
+
+    // Connect the player to the view surface so video frames actually render.
+    DisposableEffect(player, playerView) {
+        playerView.player = player
+        onDispose { playerView.player = null }
     }
 
     var isPlaying by remember { mutableStateOf(true) }
@@ -129,12 +143,14 @@ fun PlayerScreen(
             playbackError = result.exceptionOrNull()?.message ?: "پخش این عنوان در دسترس نیست."
             return@LaunchedEffect
         }
+        playbackError = null
         when (source) {
             is StreamSource.DemoAsset -> {
                 player.setMediaItem(MediaItem.fromUri("asset:///${source.assetPath}"))
                 player.prepare()
             }
             is StreamSource.Remote -> {
+                Log.d("DelfanPlayer", "Preparing remote stream: ${source.url.substringBefore('?')} (quality=${source.label})")
                 val builder = MediaItem.Builder().setUri(source.url)
                 val subtitle = source.subtitleUrl
                 if (!subtitle.isNullOrBlank() && (subtitle.startsWith("http://") || subtitle.startsWith("https://"))) {
@@ -150,6 +166,10 @@ fun PlayerScreen(
                 }
                 player.setMediaItem(builder.build())
                 player.prepare()
+                if (pendingSeekMs > 0) {
+                    player.seekTo(pendingSeekMs)
+                    pendingSeekMs = 0
+                }
             }
             null -> playbackError = "برای این عنوان، منبع پخش معتبری تنظیم نشده است."
         }
@@ -168,9 +188,22 @@ fun PlayerScreen(
 
             override fun onPlaybackStateChanged(state: Int) {
                 ended = state == Player.STATE_ENDED
+                if (state == Player.STATE_READY && pendingSeekMs > 0) {
+                    player.seekTo(pendingSeekMs)
+                    pendingSeekMs = 0
+                }
+            }
+
+            override fun onRenderedFirstFrame() {
+                Log.d("DelfanPlayer", "First video frame rendered")
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                Log.d("DelfanPlayer", "Video size: ${videoSize.width}x${videoSize.height}")
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                Log.e("DelfanPlayer", "Playback error: ${error.errorCodeName}", error)
                 playbackError = "پخش ناموفق بود: ${error.errorCodeName}"
             }
         }
@@ -414,6 +447,30 @@ fun PlayerScreen(
                             onClick = { panel = TrackPanel.AUDIO },
                         )
                         TvButton(
+                            text = "کیفیت",
+                            onClick = { qualityPanel = true },
+                        )
+                        if (currentEpisodeIndex > 0) {
+                            TvButton(
+                                text = "قسمت قبلی",
+                                onClick = {
+                                    pendingSeekMs = 0
+                                    selectedQualityId = null
+                                    currentEpisodeId = episodes[currentEpisodeIndex - 1].id
+                                },
+                            )
+                        }
+                        if (currentEpisodeIndex >= 0 && currentEpisodeIndex < episodes.lastIndex) {
+                            TvButton(
+                                text = "قسمت بعدی",
+                                onClick = {
+                                    pendingSeekMs = 0
+                                    selectedQualityId = null
+                                    currentEpisodeId = episodes[currentEpisodeIndex + 1].id
+                                },
+                            )
+                        }
+                        TvButton(
                             text = "بازگشت",
                             onClick = onBack,
                             style = TvButtonStyle.Ghost,
@@ -442,6 +499,20 @@ fun PlayerScreen(
                     }
                     player.trackSelectionParameters = builder.build()
                     panel = TrackPanel.NONE
+                    showControls()
+                },
+            )
+        }
+
+        if (qualityPanel) {
+            QualityOverlay(
+                qualities = qualities,
+                selectedQualityId = selectedQualityId,
+                onDismiss = { qualityPanel = false },
+                onSelect = { stream ->
+                    pendingSeekMs = player.currentPosition
+                    selectedQualityId = stream.id
+                    qualityPanel = false
                     showControls()
                 },
             )
@@ -513,4 +584,54 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Composable
+private fun QualityOverlay(
+    qualities: List<com.delfan.tv.domain.model.StreamOption>,
+    selectedQualityId: String?,
+    onDismiss: () -> Unit,
+    onSelect: (com.delfan.tv.domain.model.StreamOption) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 48.dp, vertical = 36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF131C2B), RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "انتخاب کیفیت",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+            )
+            if (qualities.isEmpty()) {
+                Text(
+                    text = "کیفیتی برای این عنوان گزارش نشده است.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFA9B6C9),
+                )
+            } else {
+                qualities.forEach { stream ->
+                    val selected = stream.id == selectedQualityId || (!stream.playAllowed.not() && selectedQualityId == null && stream.playAllowed)
+                    TvButton(
+                        text = (if (selected) "✓ " else "") + stream.name +
+                            (stream.videoSize?.let { " — $it" } ?: ""),
+                        onClick = { if (stream.playAllowed) onSelect(stream) },
+                        style = if (selected) TvButtonStyle.Primary else TvButtonStyle.Secondary,
+                        enabled = stream.playAllowed,
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            TvButton(text = "بستن", onClick = onDismiss, style = TvButtonStyle.Ghost)
+        }
+    }
 }

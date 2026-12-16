@@ -135,11 +135,11 @@ class DtoParsingTest {
         """.trimIndent()
         val item = DtoParser.detail(raw)!!.item
         assertEquals(MediaType.SERIES, item.type)
-        assertEquals(1, item.seasons.size)
-        assertEquals(2, item.seasons[0].episodes.size)
-        assertEquals("قسمت 1", item.seasons[0].episodes[0].title)
-        assertEquals("36670-s1-e2", item.seasons[0].episodes[1].id)
-        assertTrue(item.seasons[0].episodes[1].streams[0].playAllowed)
+        assertEquals(2, item.seasons.size)
+        assertEquals(1, item.seasons[0].episodes.size)
+        assertEquals("قسمت ۱", item.seasons[0].episodes[0].title)
+        assertEquals("36670-s2-e1", item.seasons[1].episodes[0].id)
+        assertTrue(item.seasons[1].episodes[0].streams[0].playAllowed)
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.delfan.tv.domain.model.Season
 import com.delfan.tv.domain.model.StreamOption
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.LinkedHashMap
 
 data class BootstrapDto(
     val login: Boolean = false,
@@ -236,38 +237,41 @@ object DtoParser {
         val seasons = ArrayList<Season>()
 
         if (type == MediaType.SERIES) {
-            var episodeNumber = 0
             for (i in 0 until linksArray.length()) {
                 val session = linksArray.optJSONObject(i) ?: continue
                 val sessionLinks = session.array("links")
                 if (sessionLinks.length() == 0) continue
-                episodeNumber++
-                val title = session.string("session_title").ifBlank { "قسمت ${episodeNumber.toPersianDigitsSimple()}" }
-                val options = parseStreamLinks(sessionLinks, statePlay, stateDownload)
-                streams += options
+                val sessionTitle = session.string("session_title").ifBlank { "فصل ${(i + 1).toPersianDigitsSimple()}" }
+                // Group the flat link list into episodes by the episode number
+                // embedded in each link name ("قسمت N - کیفیت : ...").
+                val groups = LinkedHashMap<Int, MutableList<org.json.JSONObject>>()
+                for (j in 0 until sessionLinks.length()) {
+                    val link = sessionLinks.optJSONObject(j) ?: continue
+                    if (link.string("link").isBlank()) continue
+                    val epNum = parseEpisodeNumber(link.string("name")) ?: (groups.size + 1)
+                    groups.getOrPut(epNum) { mutableListOf() }.add(link)
+                }
+                if (groups.isEmpty()) continue
+                val episodes = groups.map { (epNum, links) ->
+                    val arr = org.json.JSONArray()
+                    links.forEach { arr.put(it) }
+                    val options = parseStreamLinks(arr, statePlay, stateDownload)
+                    Episode(
+                        id = "$id-s${i + 1}-e$epNum",
+                        number = epNum,
+                        title = "قسمت ${epNum.toPersianDigitsSimple()}",
+                        description = "",
+                        durationMinutes = 0,
+                        streams = options,
+                        thumbnailUrl = null,
+                    )
+                }
                 seasons += Season(
-                    number = 1,
-                    title = "فصل ۱",
-                    episodes = listOf(
-                        Episode(
-                            id = "$id-s1-e$episodeNumber",
-                            number = episodeNumber,
-                            title = title,
-                            description = "",
-                            durationMinutes = 0,
-                            streams = options,
-                        )
-                    ),
+                    number = i + 1,
+                    title = sessionTitle,
+                    episodes = episodes,
                 )
             }
-            // Merge all sessions into one season to keep the existing UI unchanged.
-            val merged = if (seasons.isEmpty()) emptyList() else listOf(
-                Season(
-                    number = 1,
-                    title = "فصل ۱",
-                    episodes = seasons.flatMap { it.episodes },
-                )
-            )
             val cast = castList(root.array("casts"))
             val item = MediaItem(
                 id = id,
@@ -279,7 +283,7 @@ object DtoParser {
                 countries = emptyList(),
                 description = cleanDescription(det.string("description")),
                 cast = cast.map { it.name },
-                seasons = merged,
+                seasons = seasons,
                 streams = emptyList(),
                 status = det.string("state_serie").ifBlank { null },
                 dubbing = det.string("is_duble").takeIf { it.length > 1 },
@@ -315,6 +319,20 @@ object DtoParser {
             isSample = false,
         )
         return DetailResult(item, comments(root.array("comments")), mediaList(root.array("related_movie")), cast)
+    }
+
+    private fun parseEpisodeNumber(name: String): Int? {
+        val regex = Regex("قسمت\\s*([0-9۰-۹]+)")
+        val match = regex.find(name) ?: return null
+        val digits = match.groupValues.getOrNull(1).orEmpty()
+        val normalized = digits.map { ch ->
+            when (ch) {
+                in '0'..'9' -> ch
+                in '۰'..'۹' -> ('0' + (ch - '۰')).toChar()
+                else -> return null
+            }
+        }.joinToString("")
+        return normalized.toIntOrNull()
     }
 
     private fun parseStreamLinks(array: JSONArray, statePlay: Boolean, stateDownload: Boolean): List<StreamOption> {

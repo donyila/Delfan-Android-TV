@@ -13,7 +13,7 @@ class DemoStreamResolver(context: Context) : StreamResolver {
     private val hasDemoAsset: Boolean =
         runCatching { context.assets.open(DEMO_ASSET).close() }.isSuccess
 
-    override suspend fun resolve(mediaId: String, episodeId: String?): Result<StreamSource?> =
+    override suspend fun resolve(mediaId: String, episodeId: String?, preferredStreamId: String?): Result<StreamSource?> =
         Result.success(
             if (hasDemoAsset) {
                 StreamSource.DemoAsset(DEMO_ASSET, "پخش آزمایشی (ویدیوی نمونه)")
