@@ -1,0 +1,92 @@
+package com.delfan.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.delfan.tv.domain.model.Genre
+import com.delfan.tv.ui.components.ScreenHeading
+import com.delfan.tv.ui.components.TvFocusable
+import com.delfan.tv.ui.theme.DelfanPalette
+
+@Composable
+fun GenresScreen(
+    genres: List<Genre>,
+    onOpenGenre: (Genre) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 170.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DelfanPalette.Background),
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            ScreenHeading(
+                title = "ژانرها",
+                subtitle = "فیلم و سریال براساس ژانر",
+            )
+        }
+        items(genres, key = { it.id }) { genre ->
+            TvFocusable(
+                onClick = { onOpenGenre(genre) },
+                modifier = Modifier.fillMaxWidth().padding(4.dp),
+                shape = RoundedCornerShape(14.dp),
+                focusedScale = 1.06f,
+                background = DelfanPalette.Surface,
+                focusedBackground = DelfanPalette.Blue,
+                unfocusedBorder = DelfanPalette.Divider,
+                focusedBorder = DelfanPalette.Accent,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp)
+                        .background(
+                            brush = Brush.linearGradient(
+                                listOf(DelfanPalette.BlueDeep, DelfanPalette.SurfaceHigh)
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .padding(horizontal = 18.dp, vertical = 26.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = genre.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "‹",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = DelfanPalette.Accent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

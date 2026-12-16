@@ -1,0 +1,134 @@
+package com.delfan.tv.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** SharedPreferences-backed settings. Everything here works without a server. */
+class LocalSettingsRepository(context: Context) : SettingsRepository {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
+
+    private val _subtitleScale = MutableStateFlow(prefs.getFloat(KEY_SUBTITLE, 1.0f))
+    override val subtitleScale: StateFlow<Float> = _subtitleScale.asStateFlow()
+
+    private val _autoPlayNext = MutableStateFlow(prefs.getBoolean(KEY_AUTOPLAY, true))
+    override val autoPlayNext: StateFlow<Boolean> = _autoPlayNext.asStateFlow()
+
+    private val _favorites = MutableStateFlow(prefs.getStringSet(KEY_FAVORITES, emptySet())?.toSet() ?: emptySet())
+    override val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+
+    private val _watchProgress = MutableStateFlow(loadProgress())
+    override val watchProgress: StateFlow<List<WatchProgress>> = _watchProgress.asStateFlow()
+
+    private val _searchHistory = MutableStateFlow(
+        prefs.getString(KEY_SEARCHES, "").orEmpty().split('\n').filter { it.isNotBlank() }
+    )
+    override val searchHistory: StateFlow<List<String>> = _searchHistory.asStateFlow()
+
+    override fun setSubtitleScale(scale: Float) {
+        _subtitleScale.value = scale
+        prefs.edit().putFloat(KEY_SUBTITLE, scale).apply()
+    }
+
+    override fun setAutoPlayNext(enabled: Boolean) {
+        _autoPlayNext.value = enabled
+        prefs.edit().putBoolean(KEY_AUTOPLAY, enabled).apply()
+    }
+
+    override fun toggleFavorite(mediaId: String) {
+        val current = _favorites.value
+        val updated = if (mediaId in current) current - mediaId else current + mediaId
+        _favorites.value = updated
+        prefs.edit().putStringSet(KEY_FAVORITES, updated).apply()
+    }
+
+    override fun saveProgress(progress: WatchProgress) {
+        val updated = _watchProgress.value
+            .filterNot { it.mediaId == progress.mediaId && it.episodeId == progress.episodeId } +
+            progress
+        val trimmed = updated.sortedByDescending { it.updatedAt }.take(20)
+        _watchProgress.value = trimmed
+        persistProgress(trimmed)
+    }
+
+    override fun removeProgress(mediaId: String, episodeId: String?) {
+        val updated = _watchProgress.value.filterNot { it.mediaId == mediaId && it.episodeId == episodeId }
+        _watchProgress.value = updated
+        persistProgress(updated)
+    }
+
+    override fun clearProgress() {
+        _watchProgress.value = emptyList()
+        persistProgress(emptyList())
+    }
+
+    override fun clearFavorites() {
+        _favorites.value = emptySet()
+        prefs.edit().putStringSet(KEY_FAVORITES, emptySet()).apply()
+    }
+
+    override fun addSearchQuery(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        val updated = (listOf(clean) + _searchHistory.value.filterNot { it == clean }).take(10)
+        _searchHistory.value = updated
+        prefs.edit().putString(KEY_SEARCHES, updated.joinToString("\n")).apply()
+    }
+
+    override fun clearSearchHistory() {
+        _searchHistory.value = emptyList()
+        prefs.edit().putString(KEY_SEARCHES, "").apply()
+    }
+
+    private fun persistProgress(list: List<WatchProgress>) {
+        val array = JSONArray()
+        list.forEach { p ->
+            array.put(
+                JSONObject()
+                    .put("mediaId", p.mediaId)
+                    .put("episodeId", p.episodeId)
+                    .put("positionMs", p.positionMs)
+                    .put("durationMs", p.durationMs)
+                    .put("title", p.title)
+                    .put("subtitle", p.subtitle)
+                    .put("updatedAt", p.updatedAt)
+            )
+        }
+        prefs.edit().putString(KEY_PROGRESS, array.toString()).apply()
+    }
+
+    private fun loadProgress(): List<WatchProgress> {
+        val raw = prefs.getString(KEY_PROGRESS, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                WatchProgress(
+                    mediaId = o.getString("mediaId"),
+                    episodeId = if (o.isNull("episodeId")) null else o.getString("episodeId"),
+                    positionMs = o.getLong("positionMs"),
+                    durationMs = o.getLong("durationMs"),
+                    title = o.getString("title"),
+                    subtitle = if (o.isNull("subtitle")) null else o.getString("subtitle"),
+                    updatedAt = o.getLong("updatedAt"),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private companion object {
+        const val KEY_SUBTITLE = "subtitle_scale"
+        const val KEY_AUTOPLAY = "auto_play_next"
+        const val KEY_FAVORITES = "favorites"
+        const val KEY_PROGRESS = "watch_progress"
+        const val KEY_SEARCHES = "search_history"
+    }
+}

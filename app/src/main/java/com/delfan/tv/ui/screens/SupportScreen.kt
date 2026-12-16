@@ -1,0 +1,89 @@
+package com.delfan.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.delfan.tv.domain.repository.DelfanRepository
+import com.delfan.tv.ui.components.ScreenHeading
+import com.delfan.tv.ui.theme.DelfanPalette
+
+@Composable
+fun SupportScreen(catalog: DelfanRepository) {
+    val news = remember { catalog.news() }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DelfanPalette.Background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 40.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ScreenHeading(title = "پشتیبانی و اطلاعیه‌ها", subtitle = "راه‌های ارتباطی و اخبار دلفان")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(DelfanPalette.Surface)
+                .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text = "ارتباط با پشتیبانی", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "آیدی تلگرام پشتیبانی: Delfan_sup@\nکانال اطلاع‌رسانی: t.me/apkclub@",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DelfanPalette.TextPrimary,
+            )
+            Text(
+                text = "در نسخه اصلی، ارسال تیکت و درخواست فیلم از طریق سرور دلفان انجام می‌شود. " +
+                    "در این نسخه سرور متصل نیست، بنابراین فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextSecondary,
+            )
+        }
+
+        Text(text = "اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
+        news.forEach { item ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DelfanPalette.Surface)
+                    .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(text = item.title, style = MaterialTheme.typography.titleMedium)
+                Text(text = item.body, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = item.date,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DelfanPalette.TextMuted,
+                )
+            }
+        }
+
+        Text(
+            text = "راهنمای کنترل از راه دور: با کلیدهای جهت‌دار حرکت کنید، با OK انتخاب کنید و با Back به صفحه قبل برگردید. " +
+                "در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند.",
+            style = MaterialTheme.typography.labelMedium,
+            color = DelfanPalette.TextMuted,
+            modifier = Modifier.padding(bottom = 20.dp),
+        )
+    }
+}

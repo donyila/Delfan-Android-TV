@@ -1,0 +1,29 @@
+package com.delfan.tv.navigation
+
+import android.net.Uri
+
+object Routes {
+    const val HOME = "home"
+    const val MOVIES = "movies"
+    const val SERIES = "series"
+    const val GENRES = "genres"
+    const val COLLECTIONS = "collections"
+    const val SEARCH = "search"
+    const val ACCOUNT = "account"
+    const val SETTINGS = "settings"
+    const val SUPPORT = "support"
+    const val LOGIN = "login"
+
+    const val DETAILS_PATTERN = "details/{id}"
+    const val COLLECTION_PATTERN = "collection/{id}"
+    const val GENRE_PATTERN = "genre/{id}"
+    const val PLAYER_PATTERN = "player/{id}?episodeId={episodeId}"
+
+    fun details(id: String) = "details/$id"
+    fun collection(id: String) = "collection/$id"
+    fun genre(id: String) = "genre/$id"
+    fun player(id: String, episodeId: String? = null): String =
+        if (episodeId == null) "player/$id" else "player/$id?episodeId=${Uri.encode(episodeId)}"
+
+    val topLevel = setOf(HOME, MOVIES, SERIES, GENRES, COLLECTIONS, SEARCH, ACCOUNT, SETTINGS, SUPPORT)
+}

@@ -1,0 +1,461 @@
+package com.delfan.tv.ui.screens
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import com.delfan.tv.AppContainer
+import com.delfan.tv.common.formatMillis
+import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.StreamSource
+import com.delfan.tv.ui.components.InfoBadge
+import com.delfan.tv.ui.components.TvButton
+import com.delfan.tv.ui.components.TvButtonStyle
+import kotlinx.coroutines.delay
+
+private enum class TrackPanel { NONE, SUBTITLES, AUDIO }
+
+@Composable
+fun PlayerScreen(
+    mediaId: String,
+    episodeId: String?,
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val media = remember(mediaId) { container.catalog.item(mediaId) }
+    val episode = remember(mediaId, episodeId) {
+        media?.seasons?.flatMap { it.episodes }?.firstOrNull { it.id == episodeId }
+    }
+    val source = remember(mediaId, episodeId) { container.streams.resolve(mediaId, episodeId) }
+    val title = media?.title ?: "پخش"
+    val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
+    val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
+
+    val player = remember {
+        ExoPlayer.Builder(context).build().apply {
+            repeatMode = Player.REPEAT_MODE_ONE
+            playWhenReady = true
+        }
+    }
+    val playerView = remember {
+        PlayerView(context).apply {
+            useController = false
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setShutterBackgroundColor(android.graphics.Color.BLACK)
+        }
+    }
+
+    var isPlaying by remember { mutableStateOf(true) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var panel by remember { mutableStateOf(TrackPanel.NONE) }
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+    var tracks by remember { mutableStateOf<Tracks?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+    var ended by remember { mutableStateOf(false) }
+    val playFocus = remember { FocusRequester() }
+    val activity = remember(context) { context.findActivity() }
+
+    // Prepare the media source once.
+    LaunchedEffect(source) {
+        when (source) {
+            is StreamSource.DemoAsset -> {
+                player.setMediaItem(MediaItem.fromUri("asset:///${source.assetPath}"))
+                player.prepare()
+            }
+            is StreamSource.Remote -> {
+                player.setMediaItem(MediaItem.fromUri(source.url))
+                player.prepare()
+            }
+            null -> playbackError = "برای این عنوان، منبع پخش معتبری تنظیم نشده است."
+        }
+    }
+
+    // Player events.
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+            }
+
+            override fun onTracksChanged(currentTracks: Tracks) {
+                tracks = currentTracks
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                ended = state == Player.STATE_ENDED
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playbackError = "پخش ناموفق بود: ${error.errorCodeName}"
+            }
+        }
+        player.addListener(listener)
+        onDispose {
+            val pos = runCatching { player.currentPosition }.getOrDefault(0L)
+            val dur = runCatching { player.duration }.getOrDefault(0L)
+            if (dur > 0 && pos > 1500 && media != null) {
+                container.settings.saveProgress(
+                    WatchProgress(
+                        mediaId = media.id,
+                        episodeId = episodeId,
+                        positionMs = pos.coerceAtMost(dur),
+                        durationMs = dur,
+                        title = title,
+                        subtitle = subtitle,
+                    )
+                )
+            }
+            player.removeListener(listener)
+            player.release()
+        }
+    }
+
+    // Show controls and focus the primary button whenever they appear.
+    LaunchedEffect(controlsVisible) {
+        if (controlsVisible) {
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+
+    // Auto-hide controls after a period of inactivity.
+    LaunchedEffect(controlsVisible, panel, isPlaying) {
+        if (controlsVisible && panel == TrackPanel.NONE) {
+            delay(if (isPlaying) 6000L else 12000L)
+            controlsVisible = false
+        }
+    }
+
+    // Poll playback position for the progress bar.
+    LaunchedEffect(player, controlsVisible) {
+        while (true) {
+            positionMs = runCatching { player.currentPosition }.getOrDefault(0L)
+            durationMs = runCatching { player.duration }.getOrDefault(0L).coerceAtLeast(0L)
+            delay(if (controlsVisible) 250L else 1000L)
+        }
+    }
+
+    // Keep the TV screen on while playing and apply subtitle size.
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    LaunchedEffect(subtitleScale, playerView) {
+        playerView.subtitleView?.setFixedTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            20f * subtitleScale,
+        )
+    }
+    LaunchedEffect(player, panel) {
+        if (panel != TrackPanel.NONE) {
+            tracks = player.currentTracks
+        }
+    }
+
+    BackHandler {
+        when {
+            panel != TrackPanel.NONE -> panel = TrackPanel.NONE
+            controlsVisible -> controlsVisible = false
+            else -> onBack()
+        }
+    }
+
+    fun showControls() {
+        controlsVisible = true
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
+        player.seekTo(target)
+        showControls()
+    }
+
+    fun togglePlay() {
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0)
+            player.play()
+        } else if (player.isPlaying) {
+            player.pause()
+        } else {
+            player.play()
+        }
+        showControls()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent { event ->
+                if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                when (event.nativeKeyEvent.keyCode) {
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        togglePlay(); true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-10_000L); true }
+                    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(10_000L); true }
+                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        if (!controlsVisible) {
+                            showControls(); true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        AndroidView(
+            factory = { playerView },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        if (controlsVisible) {
+            // Top and bottom scrims keep the white text readable over video.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.75f),
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.85f),
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(text = title, style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    if (subtitle != null) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                    InfoBadge(text = "پخش آزمایشی — ویدیوی نمونه", color = Color(0xFFFFB74D))
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (playbackError != null) {
+                        Text(
+                            text = playbackError!!,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color(0xFFFF8A80),
+                        )
+                    }
+                    if (ended) {
+                        Text(
+                            text = "پخش ویدیوی نمونه به پایان رسید.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                        )
+                    }
+                    // Progress bar (display only; seek with the ±10s buttons).
+                    val fraction = if (durationMs > 0) {
+                        (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                    } else 0f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction)
+                                .height(8.dp)
+                                .background(Color(0xFF4BC6FD), RoundedCornerShape(50)),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = formatMillis(positionMs),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = formatMillis(durationMs),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TvButton(
+                            text = if (isPlaying) "توقف" else "پخش",
+                            onClick = { togglePlay() },
+                            style = TvButtonStyle.Primary,
+                            icon = Icons.Filled.PlayArrow,
+                            focusRequester = playFocus,
+                        )
+                        TvButton(text = "− ۱۰ ثانیه", onClick = { seekBy(-10_000L) })
+                        TvButton(text = "+ ۱۰ ثانیه", onClick = { seekBy(10_000L) })
+                        TvButton(
+                            text = "زیرنویس",
+                            onClick = { panel = TrackPanel.SUBTITLES },
+                        )
+                        TvButton(
+                            text = "صدا",
+                            onClick = { panel = TrackPanel.AUDIO },
+                        )
+                        TvButton(
+                            text = "بازگشت",
+                            onClick = onBack,
+                            style = TvButtonStyle.Ghost,
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (panel != TrackPanel.NONE) {
+            TrackOverlay(
+                panel = panel,
+                tracks = tracks ?: player.currentTracks,
+                onDismiss = { panel = TrackPanel.NONE },
+                onSelect = { group, index ->
+                    val builder = player.trackSelectionParameters.buildUpon()
+                    if (group == null) {
+                        builder.setTrackTypeDisabled(
+                            if (panel == TrackPanel.SUBTITLES) C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO,
+                            true,
+                        )
+                    } else if (index != null) {
+                        builder.setOverrideForType(TrackSelectionOverride(group, index))
+                    }
+                    player.trackSelectionParameters = builder.build()
+                    panel = TrackPanel.NONE
+                    showControls()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackOverlay(
+    panel: TrackPanel,
+    tracks: Tracks,
+    onDismiss: () -> Unit,
+    onSelect: (androidx.media3.common.TrackGroup?, Int?) -> Unit,
+) {
+    val trackType = if (panel == TrackPanel.SUBTITLES) C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO
+    val groups = tracks.groups.filter { it.type == trackType && it.length > 0 }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 48.dp, vertical = 36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF131C2B), RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = if (panel == TrackPanel.SUBTITLES) "انتخاب زیرنویس" else "انتخاب صدا",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+            )
+            if (groups.isEmpty()) {
+                Text(
+                    text = "برای این ویدیوی نمونه گزینه دیگری موجود نیست. " +
+                        "با اتصال به سرور و پخش واقعی، مسیرهای صوتی و زیرنویس اینجا نمایش داده می‌شوند.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFA9B6C9),
+                )
+            } else {
+                groups.forEach { group ->
+                    for (i in 0 until group.length) {
+                        val format = group.getTrackFormat(i)
+                        val label = format.label ?: format.language ?: "گزینه ${(i + 1).toPersianDigits()}"
+                        val selected = group.isTrackSelected(i)
+                        TvButton(
+                            text = (if (selected) "✓ " else "") + label,
+                            onClick = { onSelect(group.mediaTrackGroup, i) },
+                            style = if (selected) TvButtonStyle.Primary else TvButtonStyle.Secondary,
+                        )
+                    }
+                }
+                TvButton(text = "خاموش", onClick = { onSelect(null, null) })
+            }
+            Spacer(Modifier.height(4.dp))
+            TvButton(text = "بستن", onClick = onDismiss, style = TvButtonStyle.Ghost)
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
