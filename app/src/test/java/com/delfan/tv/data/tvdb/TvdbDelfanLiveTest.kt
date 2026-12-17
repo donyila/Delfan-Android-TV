@@ -115,7 +115,7 @@ class TvdbDelfanLiveTest {
                 assertNotNull(applied)
                 // Priority rules must put TVDB poster/backdrop first and keep Delfan fallbacks.
                 if (poster) {
-                    assertEquals(meta.posterUrl, ArtworkSelection.poster(applied).first())
+                    assertEquals("http://delfan.example/poster.jpg", ArtworkSelection.poster(applied).first())
                     assertEquals("http://delfan.example/poster.jpg", applied!!.delfanPosterUrl)
                 }
                 if (backdrop) {

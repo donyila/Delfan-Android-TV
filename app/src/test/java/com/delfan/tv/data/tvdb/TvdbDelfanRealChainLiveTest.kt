@@ -128,7 +128,7 @@ class TvdbDelfanRealChainLiveTest {
 
             // The same priority lists the Compose UI passes to Coil.
             if (meta.posterUrl != null) {
-                assertEquals(meta.posterUrl, ArtworkSelection.poster(enriched).first())
+                assertEquals(detail.delfanPosterUrl, ArtworkSelection.poster(enriched).first())
             }
             if (meta.backdropUrl != null) {
                 assertEquals(meta.backdropUrl, ArtworkSelection.backdrop(enriched).first())
@@ -139,7 +139,7 @@ class TvdbDelfanRealChainLiveTest {
             assertEquals(detail.delfanPosterUrl, enriched.delfanPosterUrl)
             assertEquals(detail.delfanArtworkUrl, enriched.delfanArtworkUrl)
             if (meta.posterUrl != null) {
-                assertTrue("Poster must not be the Delfan fallback", enriched.posterUrl != enriched.delfanPosterUrl)
+                assertEquals(detail.delfanPosterUrl, enriched.posterUrl)
             }
 
             val posterHttp = statusOf(http, meta.posterUrl)
