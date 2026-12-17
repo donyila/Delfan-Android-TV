@@ -101,7 +101,7 @@ fun PosterArt(
         }
         ArtworkSelection.distinctUrls(*urls.toTypedArray())
     }
-    var attempt by remember(candidates) { mutableIntStateOf(0) }
+    var attempt by remember(item, candidates) { mutableIntStateOf(0) }
     val currentUrl = candidates.getOrNull(attempt)
 
     Box(
@@ -190,7 +190,7 @@ fun BackdropArt(
         }
         ArtworkSelection.distinctUrls(*urls.toTypedArray())
     }
-    var attempt by remember(candidates) { mutableIntStateOf(0) }
+    var attempt by remember(item, candidates) { mutableIntStateOf(0) }
     val currentUrl = candidates.getOrNull(attempt)
     val colors = PosterPalettes.colorFor((item?.accentIndex ?: 0) + 2)
     Box(

@@ -10,10 +10,8 @@ import com.delfan.tv.domain.model.MediaItem
 object ArtworkSelection {
 
     fun poster(item: MediaItem?): List<String> = distinctUrls(
-        item?.posterUrl,
         item?.delfanPosterUrl,
-        item?.artworkUrl,
-        item?.delfanArtworkUrl,
+        item?.posterUrl,
     )
 
     fun backdrop(item: MediaItem?): List<String> = distinctUrls(

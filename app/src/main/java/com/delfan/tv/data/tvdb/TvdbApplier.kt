@@ -57,7 +57,7 @@ object TvdbApplier {
             seasons = seasons,
             delfanPosterUrl = delfanPoster,
             delfanArtworkUrl = delfanArtwork,
-            posterUrl = meta.posterUrl ?: delfanPoster,
+            posterUrl = delfanPoster,
             artworkUrl = delfanArtwork,
             backdropUrl = meta.backdropUrl,
             logoUrl = meta.logoUrl,

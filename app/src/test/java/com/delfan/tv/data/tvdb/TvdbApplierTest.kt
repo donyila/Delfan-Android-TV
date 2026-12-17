@@ -70,7 +70,7 @@ class TvdbApplierTest {
     fun tvdbPosterBackdropLogoReplaceDelfanButDelfanFallbacksStayIndependent() {
         val result = TvdbApplier.apply(delfanItem(), meta())
 
-        assertEquals("https://tvdb.example/poster.jpg", result.posterUrl)
+        assertEquals("http://delfan.example/poster.jpg", result.posterUrl)
         assertEquals("http://delfan.example/poster.jpg", result.delfanPosterUrl)
         assertEquals("https://tvdb.example/bg.jpg", result.backdropUrl)
         assertEquals("https://tvdb.example/logo.png", result.logoUrl)

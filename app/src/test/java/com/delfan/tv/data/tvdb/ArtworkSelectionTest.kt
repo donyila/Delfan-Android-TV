@@ -15,7 +15,7 @@ class ArtworkSelectionTest {
         title = "Test",
         type = MediaType.MOVIE,
         year = 2026,
-        posterUrl = "https://tvdb/poster.jpg",
+        posterUrl = "http://delfan/poster.jpg",
         delfanPosterUrl = "http://delfan/poster.jpg",
         artworkUrl = "http://delfan/art.jpg",
         delfanArtworkUrl = "http://delfan/art.jpg",
@@ -25,24 +25,21 @@ class ArtworkSelectionTest {
     )
 
     @Test
-    fun posterPriorityIsTvdbThenDelfanPosterThenDelfanArtwork() {
+    fun posterPriorityIsDelfanPosterOnly() {
         assertEquals(
             listOf(
-                "https://tvdb/poster.jpg",
                 "http://delfan/poster.jpg",
-                "http://delfan/art.jpg",
             ),
             ArtworkSelection.poster(enriched),
         )
     }
 
     @Test
-    fun backdropPriorityNeverStartsWithPoster() {
+    fun backdropPriorityIsTvdbBackdropThenDelfanArtworkThenDelfanPoster() {
         assertEquals(
             listOf(
                 "https://tvdb/bg.jpg",
                 "http://delfan/art.jpg",
-                "https://tvdb/poster.jpg",
                 "http://delfan/poster.jpg",
             ),
             ArtworkSelection.backdrop(enriched),

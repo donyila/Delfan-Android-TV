@@ -190,7 +190,11 @@ class DelfanRemoteRepository(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "filter_search",
             params = listOf(
-                "type" to "",
+                "type" to when (typeHint) {
+                    com.delfan.tv.domain.model.MediaType.MOVIE -> "movie"
+                    com.delfan.tv.domain.model.MediaType.SERIES -> "serie"
+                    null -> ""
+                },
                 "dub" to "",
                 "genre" to genreId,
                 "country" to "",
