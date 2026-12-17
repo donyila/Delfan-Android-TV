@@ -139,8 +139,8 @@ fun PosterArt(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { tvdb?.recordImageLoad(true) },
-                onError = {
-                    tvdb?.recordImageLoad(false)
+                onError = { error ->
+                    tvdb?.recordImageLoad(false, error.result.throwable)
                     attempt = if (attempt < candidates.lastIndex) attempt + 1 else candidates.size
                 },
             )
@@ -211,8 +211,8 @@ fun BackdropArt(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
                 onSuccess = { tvdb?.recordImageLoad(true) },
-                onError = {
-                    tvdb?.recordImageLoad(false)
+                onError = { error ->
+                    tvdb?.recordImageLoad(false, error.result.throwable)
                     attempt = if (attempt < candidates.lastIndex) attempt + 1 else candidates.size
                 },
             )

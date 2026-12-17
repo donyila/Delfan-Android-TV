@@ -18,6 +18,15 @@ fun quotedBuildValue(value: String): String =
 
 val tvdbApiKey = buildSecret("TVDB_API_KEY", "tvdbApiKey")
 val tvdbPin = buildSecret("TVDB_PIN", "tvdbPin")
+val tvdbRequire = System.getenv("TVDB_REQUIRE")?.trim() == "1"
+
+if (tvdbRequire && tvdbApiKey.isBlank()) {
+    throw GradleException(
+        "TVDB_REQUIRE=1 but TVDB_API_KEY is empty. " +
+            "Set the TVDB_API_KEY repository secret or the tvdbApiKey Gradle property. " +
+            "Refusing to build an APK with TVDB disabled."
+    )
+}
 
 android {
     namespace = "com.delfan.tv"
@@ -33,6 +42,7 @@ android {
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
         buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))
         buildConfigField("String", "TVDB_PIN", quotedBuildValue(tvdbPin))
+        buildConfigField("boolean", "TVDB_CONFIGURED", tvdbApiKey.isNotBlank().toString())
     }
 
     buildTypes {

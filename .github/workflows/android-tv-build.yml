@@ -54,16 +54,43 @@ jobs:
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v4
 
-      - name: Run unit tests and build debug APK
+      - name: Verify TVDB secret and live login
+        env:
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+        run: |
+          if [ -z "$TVDB_API_KEY" ]; then
+            echo "::error::Repository secret TVDB_API_KEY is missing. Refusing to build a TVDB-disabled APK."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.request
+          key = os.environ.get("TVDB_API_KEY", "").strip()
+          req = urllib.request.Request(
+              "https://api4.thetvdb.com/v4/login",
+              data=json.dumps({"apikey": key}).encode(),
+              headers={"Content-Type": "application/json", "Accept": "application/json"},
+          )
+          with urllib.request.urlopen(req, timeout=30) as response:
+              body = json.loads(response.read().decode())
+              token = ((body.get("data") or {}).get("token") or "").strip()
+              print(f"TVDB login HTTP {response.status}; tokenPresent={bool(token)}; keyLength={len(key)}")
+              if not (200 <= response.status < 300 and token):
+                  raise SystemExit("TVDB login did not return a token")
+          PY
+
+      - name: Run unit tests, live TVDB checks, and build debug APK
         env:
           TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
           TVDB_PIN: ${{ secrets.TVDB_PIN }}
+          TVDB_REQUIRE: '1'
+          TVDB_LIVE_TEST: '1'
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK, TV manifest, and prepare v1.1 artifact
+      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.1 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
+          python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
           mkdir -p release
           cp "$APK" release/Delfan-Android-TV-v1.1.apk
@@ -122,7 +149,11 @@ jobs:
         env:
           TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
           TVDB_PIN: ${{ secrets.TVDB_PIN }}
+          TVDB_REQUIRE: '1'
         run: ./gradlew --no-daemon assembleRelease
+
+      - name: Verify TVDB configuration in release APK
+        run: python3 scripts/verify_tvdb_apk.py app/build/outputs/apk/release/app-release-unsigned.apk app/build/generated/source/buildConfig/release/com/delfan/tv/BuildConfig.java
 
       - name: Sign release APK (optional)
         env:

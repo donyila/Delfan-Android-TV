@@ -392,7 +392,7 @@ private fun HeroBanner(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.height(logoHeight).widthIn(max = 460.dp),
                         onSuccess = { tvdb?.recordImageLoad(true) },
-                        onError = { tvdb?.recordImageLoad(false) },
+                        onError = { error -> tvdb?.recordImageLoad(false, error.result.throwable) },
                         loading = {
                             Text(
                                 text = item.title,

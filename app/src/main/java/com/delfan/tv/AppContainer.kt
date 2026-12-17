@@ -17,6 +17,8 @@ import com.delfan.tv.domain.repository.DelfanRepository
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.StreamResolver
 import com.delfan.tv.player.DemoStreamResolver
+import coil.Coil
+import coil.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,5 +86,11 @@ class DelfanTvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Count image fetch/decode outcomes for TVDB diagnostics without logging URLs.
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .eventListener(container.tvdb.coilEventListener)
+                .build()
+        )
     }
 }

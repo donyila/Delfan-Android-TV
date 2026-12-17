@@ -3,9 +3,23 @@ package com.delfan.tv.data.tvdb
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import coil.EventListener
+import coil.decode.DecodeResult
+import coil.decode.Decoder
+import coil.fetch.FetchResult
+import coil.fetch.Fetcher
+import coil.request.ErrorResult
+import coil.request.ImageRequest
+import coil.request.Options
+import coil.request.SuccessResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Collections
+import java.util.Date
+import java.util.IdentityHashMap
+import java.util.Locale
 
 /** Logcat helper. Tag is fixed; callers must never pass API keys or tokens. */
 object TvdbLog {
@@ -17,9 +31,9 @@ object TvdbLog {
 }
 
 interface TvdbClientListener {
-    fun onAuthResult(success: Boolean)
-    fun onSearchResult(success: Boolean)
-    fun onExtendedResult(success: Boolean)
+    fun onAuthResult(success: Boolean, error: String? = null)
+    fun onSearchResult(success: Boolean, error: String? = null)
+    fun onExtendedResult(success: Boolean, error: String? = null)
 }
 
 /** Safe, non-secret TVDB diagnostics shown in Settings. */
@@ -41,14 +55,26 @@ data class TvdbDiagnosticsState(
     val titlesWithLogo: Int = 0,
     val titlesWithBackdrop: Int = 0,
     val titlesWithPoster: Int = 0,
+    /** Images delivered to Compose by Coil. */
     val imageLoadSuccesses: Int = 0,
     val imageLoadFailures: Int = 0,
+    /** Coil network/cache fetch outcomes (bytes loaded). */
+    val imageFetchSuccesses: Int = 0,
+    val imageFetchFailures: Int = 0,
+    /** Coil bitmap decode outcomes. */
+    val imageDecodeSuccesses: Int = 0,
+    val imageDecodeFailures: Int = 0,
+    val imageCancelled: Int = 0,
+    val lastTvdbError: String? = null,
+    val lastImageError: String? = null,
+    val lastSuccessAt: Long? = null,
     val lastResult: String? = null,
 )
 
 /**
  * Counts and stores title-level diagnostics. Matched/attempted/failed IDs are
  * persisted so the Settings screen can show totals across app restarts.
+ * No API key, token, or full image URL is stored in diagnostics.
  */
 class TvdbDiagnosticsTracker(
     context: Context,
@@ -76,35 +102,62 @@ class TvdbDiagnosticsTracker(
     private var extendedFailures = 0
     private var imageLoadSuccesses = 0
     private var imageLoadFailures = 0
+    private var imageFetchSuccesses = 0
+    private var imageFetchFailures = 0
+    private var imageDecodeSuccesses = 0
+    private var imageDecodeFailures = 0
+    private var imageCancelled = 0
+    private var lastTvdbError: String? = null
+    private var lastImageError: String? = null
+    private var lastSuccessAt: Long? =
+        prefs.getLong(KEY_LAST_SUCCESS_AT, 0L).takeIf { it > 0L }
     private var lastResult: String? = null
 
     private val _state = MutableStateFlow(buildState())
     val state: StateFlow<TvdbDiagnosticsState> = _state.asStateFlow()
 
     @Synchronized
-    fun recordAuth(success: Boolean) {
+    fun recordAuth(success: Boolean, error: String? = null) {
         authRequests++
         authenticated = success
-        if (success) authSuccesses++ else authFailures++
+        if (success) {
+            authSuccesses++
+            touchSuccess()
+        } else {
+            authFailures++
+            lastTvdbError = "ورود به TVDB ناموفق بود${errorSuffix(error)}"
+        }
         lastResult = if (success) "ورود به TVDB موفق بود." else "ورود به TVDB ناموفق بود."
         publish()
-        TvdbLog.d("auth result=${if (success) "success" else "failure"}")
+        TvdbLog.d("auth result=${if (success) "success" else "failure"} error=${error ?: "-"}")
     }
 
     @Synchronized
-    fun recordSearch(success: Boolean) {
+    fun recordSearch(success: Boolean, error: String? = null) {
         searchRequests++
-        if (success) searchSuccesses++ else searchFailures++
+        if (success) {
+            searchSuccesses++
+            touchSuccess()
+        } else {
+            searchFailures++
+            lastTvdbError = "جست‌وجوی TVDB ناموفق بود${errorSuffix(error)}"
+        }
         publish()
-        TvdbLog.d("search result=${if (success) "success" else "failure"}")
+        TvdbLog.d("search result=${if (success) "success" else "failure"} error=${error ?: "-"}")
     }
 
     @Synchronized
-    fun recordExtended(success: Boolean) {
+    fun recordExtended(success: Boolean, error: String? = null) {
         extendedRequests++
-        if (success) extendedSuccesses++ else extendedFailures++
+        if (success) {
+            extendedSuccesses++
+            touchSuccess()
+        } else {
+            extendedFailures++
+            lastTvdbError = "دریافت اطلاعات کامل TVDB ناموفق بود${errorSuffix(error)}"
+        }
         publish()
-        TvdbLog.d("extended result=${if (success) "success" else "failure"}")
+        TvdbLog.d("extended result=${if (success) "success" else "failure"} error=${error ?: "-"}")
     }
 
     @Synchronized
@@ -128,6 +181,7 @@ class TvdbDiagnosticsTracker(
         saveSet(KEY_BACKDROP, withBackdrop)
         saveSet(KEY_POSTER, withPoster)
         lastResult = "تطبیق موفق: $mediaId ← TVDB ${meta.tvdbId}"
+        touchSuccess()
         publish()
     }
 
@@ -150,10 +204,77 @@ class TvdbDiagnosticsTracker(
     }
 
     @Synchronized
-    fun recordImage(success: Boolean) {
-        if (success) imageLoadSuccesses++ else imageLoadFailures++
+    fun recordImage(success: Boolean, error: Throwable? = null) {
+        if (success) {
+            imageLoadSuccesses++
+            touchSuccess()
+        } else {
+            imageLoadFailures++
+            lastImageError = safeError(error)
+            TvdbLog.d("image display=failure error=${lastImageError ?: "-"}")
+        }
         publish()
-        if (!success) TvdbLog.d("image result=failure totalFailures=$imageLoadFailures")
+    }
+
+    @Synchronized
+    fun recordImageFetch(success: Boolean) {
+        if (success) {
+            imageFetchSuccesses++
+            touchSuccess()
+        } else {
+            imageFetchFailures++
+        }
+        publish()
+    }
+
+    @Synchronized
+    fun recordImageDecode(success: Boolean) {
+        if (success) {
+            imageDecodeSuccesses++
+            touchSuccess()
+        } else {
+            imageDecodeFailures++
+        }
+        publish()
+    }
+
+    @Synchronized
+    fun recordImageError(error: Throwable?, atDecode: Boolean) {
+        lastImageError = safeError(error)
+        if (atDecode) imageDecodeFailures++ else imageFetchFailures++
+        TvdbLog.d(
+            "image stage=${if (atDecode) "decode" else "fetch"} result=failure error=${lastImageError ?: "-"}"
+        )
+        publish()
+    }
+
+    @Synchronized
+    fun recordImageCancel() {
+        imageCancelled++
+        publish()
+    }
+
+    private fun touchSuccess() {
+        val now = System.currentTimeMillis()
+        lastSuccessAt = now
+        prefs.edit().putLong(KEY_LAST_SUCCESS_AT, now).apply()
+    }
+
+    private fun errorSuffix(error: String?): String =
+        error?.takeIf { it.isNotBlank() }?.let { " ($it)." } ?: "."
+
+    private fun safeError(error: Throwable?): String {
+        if (error == null) return "خطای نامشخص"
+        val raw = buildString {
+            append(error.javaClass.simpleName)
+            error.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it) }
+        }
+        val withoutUrls = raw
+            .replace(Regex("https?://\\S+"), "<url>")
+            .replace(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}"), "<redacted>")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return withoutUrls.take(160)
     }
 
     private fun publish() {
@@ -180,6 +301,14 @@ class TvdbDiagnosticsTracker(
         titlesWithPoster = withPoster.size,
         imageLoadSuccesses = imageLoadSuccesses,
         imageLoadFailures = imageLoadFailures,
+        imageFetchSuccesses = imageFetchSuccesses,
+        imageFetchFailures = imageFetchFailures,
+        imageDecodeSuccesses = imageDecodeSuccesses,
+        imageDecodeFailures = imageDecodeFailures,
+        imageCancelled = imageCancelled,
+        lastTvdbError = lastTvdbError,
+        lastImageError = lastImageError,
+        lastSuccessAt = lastSuccessAt,
         lastResult = lastResult,
     )
 
@@ -198,5 +327,77 @@ class TvdbDiagnosticsTracker(
         const val KEY_LOGO = "logo_ids"
         const val KEY_BACKDROP = "backdrop_ids"
         const val KEY_POSTER = "poster_ids"
+        const val KEY_LAST_SUCCESS_AT = "last_success_at"
     }
+}
+
+/**
+ * Coil event listener shared by every image in the app. It counts fetch and
+ * decode separately from the Compose display callback, and records the last
+ * Coil error without logging image URLs or secrets.
+ */
+class TvdbImageEventListener(
+    private val tracker: TvdbDiagnosticsTracker,
+) : EventListener {
+    private enum class Stage { FETCHING, DECODING }
+
+    private val stages: MutableMap<ImageRequest, Stage> =
+        Collections.synchronizedMap(IdentityHashMap())
+
+    override fun onStart(request: ImageRequest) {
+        stages[request] = Stage.FETCHING
+    }
+
+    override fun fetchStart(request: ImageRequest, fetcher: Fetcher, options: Options) {
+        stages[request] = Stage.FETCHING
+    }
+
+    override fun fetchEnd(request: ImageRequest, fetcher: Fetcher, options: Options, result: FetchResult?) {
+        tracker.recordImageFetch(true)
+    }
+
+    override fun decodeStart(request: ImageRequest, decoder: Decoder, options: Options) {
+        stages[request] = Stage.DECODING
+    }
+
+    override fun decodeEnd(request: ImageRequest, decoder: Decoder, options: Options, result: DecodeResult?) {
+        tracker.recordImageDecode(true)
+    }
+
+    override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+        stages.remove(request)
+    }
+
+    override fun onCancel(request: ImageRequest) {
+        stages.remove(request)
+        tracker.recordImageCancel()
+    }
+
+    override fun onError(request: ImageRequest, result: ErrorResult) {
+        val stage = stages.remove(request)
+        tracker.recordImageError(result.throwable, atDecode = stage == Stage.DECODING)
+    }
+}
+
+internal fun formatDiagnosticsTime(epochMs: Long): String =
+    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(epochMs))
+
+/** Plain-text, copyable diagnostic report. It never contains keys or tokens. */
+fun TvdbDiagnosticsState.toReport(versionName: String): String = buildString {
+    appendLine("Delfan Android TV — TVDB diagnostics")
+    appendLine("appVersion=$versionName")
+    appendLine("tvdbEnabled=$enabled")
+    appendLine("authenticated=${authenticated?.let { if (it) "success" else "failure" } ?: "not_attempted"}")
+    appendLine("authRequests=$authRequests authSuccesses=$authSuccesses authFailures=$authFailures")
+    appendLine("searchRequests=$searchRequests searchSuccesses=$searchSuccesses searchFailures=$searchFailures")
+    appendLine("extendedRequests=$extendedRequests extendedSuccesses=$extendedSuccesses extendedFailures=$extendedFailures")
+    appendLine("titlesAttempted=$attemptedTitles titlesMatched=$matchedTitles titlesNoMatch=$failedTitles")
+    appendLine("titlesWithPoster=$titlesWithPoster titlesWithBackdrop=$titlesWithBackdrop titlesWithLogo=$titlesWithLogo")
+    appendLine("imagesFetched=$imageFetchSuccesses imageFetchFailures=$imageFetchFailures")
+    appendLine("imagesDecoded=$imageDecodeSuccesses imageDecodeFailures=$imageDecodeFailures")
+    appendLine("imagesShown=$imageLoadSuccesses imageDisplayFailures=$imageLoadFailures imageCancelled=$imageCancelled")
+    appendLine("lastTvdbError=${lastTvdbError ?: "-"}")
+    appendLine("lastCoilError=${lastImageError ?: "-"}")
+    appendLine("lastSuccessAt=${lastSuccessAt?.let { formatDiagnosticsTime(it) } ?: "-"}")
+    appendLine("lastResult=${lastResult ?: "-"}")
 }

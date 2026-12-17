@@ -44,6 +44,9 @@ class TvdbClient(
     @Volatile
     private var lastRequestAt: Long = 0L
 
+    @Volatile
+    private var lastFailure: String = "request_failed"
+
     private data class HttpResult(
         val code: Int,
         val body: String,
@@ -67,22 +70,25 @@ class TvdbClient(
             .build()
         val response = executeRaw(request)
         if (response == null || response.code !in 200..299) {
+            lastFailure = if (response == null) "network" else "http_${response.code}"
             token = null
             tokenExpiresAt = 0L
-            runCatching { listener?.onAuthResult(false) }
+            runCatching { listener?.onAuthResult(false, lastFailure) }
             return@withLock null
         }
         val newToken = runCatching {
             JSONObject(response.body).optJSONObject("data")?.optString("token").orEmpty()
         }.getOrDefault("")
         if (newToken.isBlank()) {
+            lastFailure = "invalid_login_response"
             token = null
             tokenExpiresAt = 0L
-            runCatching { listener?.onAuthResult(false) }
+            runCatching { listener?.onAuthResult(false, lastFailure) }
             return@withLock null
         }
         token = newToken
         tokenExpiresAt = now + TOKEN_LIFETIME_MS
+        lastFailure = ""
         runCatching { listener?.onAuthResult(true) }
         newToken
     }
@@ -109,7 +115,11 @@ class TvdbClient(
             .header("Authorization", "Bearer $bearer")
             .get()
             .build()
-        val response = executeRaw(request) ?: return null
+        val response = executeRaw(request)
+        if (response == null) {
+            lastFailure = "network"
+            return null
+        }
         if (response.code == 401 && allowRetry) {
             token = null
             tokenExpiresAt = 0L
@@ -121,8 +131,17 @@ class TvdbClient(
             delay(waitSeconds * 1000L)
             return getObject(path, query, allowRetry = false)
         }
-        if (response.code !in 200..299) return null
-        return runCatching { JSONObject(response.body) }.getOrNull()
+        if (response.code !in 200..299) {
+            lastFailure = "http_${response.code}"
+            return null
+        }
+        val parsed = runCatching { JSONObject(response.body) }.getOrNull()
+        if (parsed == null) {
+            lastFailure = "invalid_json"
+            return null
+        }
+        lastFailure = ""
+        return parsed
     }
 
     private suspend fun executeRaw(request: Request): HttpResult? = withContext(Dispatchers.IO) {
@@ -150,7 +169,7 @@ class TvdbClient(
                 "type" to if (type == MediaType.SERIES) "series" else "movie",
             ),
         )
-        runCatching { listener?.onSearchResult(json != null) }
+        runCatching { listener?.onSearchResult(json != null, if (json == null) lastFailure else null) }
         if (json == null) return emptyList()
         return TvdbParser.parseSearch(json.toString())
     }
@@ -162,7 +181,7 @@ class TvdbClient(
             "/movies/$tvdbId/extended"
         }
         val json = getObject(path)
-        runCatching { listener?.onExtendedResult(json != null) }
+        runCatching { listener?.onExtendedResult(json != null, if (json == null) lastFailure else null) }
         if (json == null) return null
         return TvdbParser.parseExtended(json.toString(), type)
     }

@@ -23,8 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
 import com.delfan.tv.BuildConfig
@@ -32,6 +36,8 @@ import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.R
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
+import com.delfan.tv.data.tvdb.formatDiagnosticsTime
+import com.delfan.tv.data.tvdb.toReport
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
@@ -45,7 +51,9 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val mode by settings.dataMode.collectAsStateWithLifecycle()
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     val tvdbDiag by container.tvdb.diagnostics.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    var reportCopied by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -83,6 +91,8 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                 false -> "ناموفق"
                 null -> "هنوز تلاش نشده"
             }
+            val lastSuccess = tvdbDiag.lastSuccessAt?.let { formatDiagnosticsTime(it) }
+                ?: "هنوز موفقیتی ثبت نشده"
             Text(
                 text = if (tvdbDiag.enabled) {
                     "TVDB فعال است. کلید و توکن نمایش داده نمی‌شوند."
@@ -93,14 +103,41 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                 color = if (tvdbDiag.enabled) DelfanPalette.TextSecondary else DelfanPalette.Warning,
             )
             Text(
-                text = "احراز هویت: $authLabel • عناوین بررسی‌شده: ${tvdbDiag.attemptedTitles.toPersianDigits()}\n" +
-                    "تطبیق‌یافته: ${tvdbDiag.matchedTitles.toPersianDigits()} • بدون تطبیق: ${tvdbDiag.failedTitles.toPersianDigits()}\n" +
-                    "دارای Poster: ${tvdbDiag.titlesWithPoster.toPersianDigits()} • Logo: ${tvdbDiag.titlesWithLogo.toPersianDigits()} • Backdrop: ${tvdbDiag.titlesWithBackdrop.toPersianDigits()}\n" +
+                text = "احراز هویت: $authLabel • آخرین موفقیت: $lastSuccess\n" +
+                    "ورود: ${tvdbDiag.authSuccesses.toPersianDigits()} موفق / ${tvdbDiag.authFailures.toPersianDigits()} خطا • " +
                     "جست‌وجو: ${tvdbDiag.searchSuccesses.toPersianDigits()} موفق / ${tvdbDiag.searchFailures.toPersianDigits()} خطا • " +
-                    "اطلاعات کامل: ${tvdbDiag.extendedSuccesses.toPersianDigits()} موفق / ${tvdbDiag.extendedFailures.toPersianDigits()} خطا\n" +
-                    "بارگذاری تصویر (این نشست): ${tvdbDiag.imageLoadSuccesses.toPersianDigits()} موفق / ${tvdbDiag.imageLoadFailures.toPersianDigits()} خطا",
+                    "اطلاعات کامل: ${tvdbDiag.extendedSuccesses.toPersianDigits()} موفق / ${tvdbDiag.extendedFailures.toPersianDigits()} خطا",
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextPrimary,
+            )
+            Text(
+                text = "عناوین بررسی‌شده: ${tvdbDiag.attemptedTitles.toPersianDigits()} • " +
+                    "تطبیق‌یافته: ${tvdbDiag.matchedTitles.toPersianDigits()} • " +
+                    "بدون تطبیق: ${tvdbDiag.failedTitles.toPersianDigits()}\n" +
+                    "دارای Poster: ${tvdbDiag.titlesWithPoster.toPersianDigits()} • " +
+                    "Backdrop: ${tvdbDiag.titlesWithBackdrop.toPersianDigits()} • " +
+                    "Logo: ${tvdbDiag.titlesWithLogo.toPersianDigits()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextPrimary,
+            )
+            Text(
+                text = "تصاویر: دریافت ${tvdbDiag.imageFetchSuccesses.toPersianDigits()} / خطا ${tvdbDiag.imageFetchFailures.toPersianDigits()} • " +
+                    "Decode ${tvdbDiag.imageDecodeSuccesses.toPersianDigits()} / خطا ${tvdbDiag.imageDecodeFailures.toPersianDigits()}\n" +
+                    "نمایش موفق: ${tvdbDiag.imageLoadSuccesses.toPersianDigits()} • " +
+                    "نمایش ناموفق: ${tvdbDiag.imageLoadFailures.toPersianDigits()} • " +
+                    "لغو‌شده: ${tvdbDiag.imageCancelled.toPersianDigits()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextPrimary,
+            )
+            Text(
+                text = "آخرین خطای TVDB: ${tvdbDiag.lastTvdbError ?: "ندارد"}\n" +
+                    "آخرین خطای Coil: ${tvdbDiag.lastImageError ?: "ندارد"}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (tvdbDiag.lastTvdbError != null || tvdbDiag.lastImageError != null) {
+                    DelfanPalette.Warning
+                } else {
+                    DelfanPalette.TextMuted
+                },
             )
             tvdbDiag.lastResult?.let {
                 Text(
@@ -109,6 +146,22 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     color = DelfanPalette.TextMuted,
                 )
             }
+            TvButton(
+                text = if (reportCopied) "گزارش کپی شد" else "کپی گزارش تشخیصی",
+                onClick = {
+                    val report = tvdbDiag.toReport(BuildConfig.VERSION_NAME)
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText("Delfan TVDB diagnostics", report)
+                    )
+                    reportCopied = true
+                },
+            )
+            Text(
+                text = "گزارش شامل کلید، توکن یا نشانی کامل تصویر نیست.",
+                style = MaterialTheme.typography.labelMedium,
+                color = DelfanPalette.TextMuted,
+            )
         }
 
         SettingsCard(title = "امنیت ورود (HTTP)") {

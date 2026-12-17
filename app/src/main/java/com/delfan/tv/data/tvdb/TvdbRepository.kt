@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.delfan.tv.BuildConfig
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
+import coil.EventListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -77,13 +78,21 @@ class TvdbRepository(
         apiKey = apiKey,
         pin = pin,
         listener = object : TvdbClientListener {
-            override fun onAuthResult(success: Boolean) = diagnosticsTracker.recordAuth(success)
-            override fun onSearchResult(success: Boolean) = diagnosticsTracker.recordSearch(success)
-            override fun onExtendedResult(success: Boolean) = diagnosticsTracker.recordExtended(success)
+            override fun onAuthResult(success: Boolean, error: String?) =
+                diagnosticsTracker.recordAuth(success, error)
+            override fun onSearchResult(success: Boolean, error: String?) =
+                diagnosticsTracker.recordSearch(success, error)
+            override fun onExtendedResult(success: Boolean, error: String?) =
+                diagnosticsTracker.recordExtended(success, error)
         },
     )
 
     val enabled: Boolean get() = client.enabled
+    val coilEventListener: EventListener = TvdbImageEventListener(diagnosticsTracker)
+
+    init {
+        TvdbLog.d("config enabled=$enabled pinConfigured=${pin.isNotBlank()}")
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gate = Semaphore(MAX_CONCURRENT)
@@ -126,8 +135,8 @@ class TvdbRepository(
     }
 
     /** Called from image composables to count Coil success/failure without logging URLs. */
-    fun recordImageLoad(success: Boolean) {
-        diagnosticsTracker.recordImage(success)
+    fun recordImageLoad(success: Boolean, error: Throwable? = null) {
+        diagnosticsTracker.recordImage(success, error)
     }
 
     private suspend fun resolveEntry(item: MediaItem, key: String, priority: TvdbPriority): CacheEntry? {
