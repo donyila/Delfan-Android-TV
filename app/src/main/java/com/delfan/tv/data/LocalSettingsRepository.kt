@@ -2,6 +2,7 @@ package com.delfan.tv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.delfan.tv.common.LastViewedLogic
 import com.delfan.tv.domain.model.LastViewedEntry
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
@@ -112,18 +113,17 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
 
     override fun recordLastViewed(mediaId: String, title: String?, type: MediaType?, posterUrl: String?) {
         if (mediaId.isBlank()) return
-        val current = _lastViewed.value
-        val updatedEntry = LastViewedEntry(
+        val updated = LastViewedLogic.record(
+            current = _lastViewed.value,
             mediaId = mediaId,
-            title = title?.takeIf { it.isNotBlank() } ?: current.firstOrNull { it.mediaId == mediaId }?.title ?: mediaId,
-            type = type ?: current.firstOrNull { it.mediaId == mediaId }?.type,
-            posterUrl = posterUrl ?: current.firstOrNull { it.mediaId == mediaId }?.posterUrl,
+            title = title,
+            type = type,
+            posterUrl = posterUrl,
             visitedAt = System.currentTimeMillis(),
+            maxEntries = 40,
         )
-        val updated = listOf(updatedEntry) + current.filterNot { it.mediaId == mediaId }
-        val trimmed = updated.take(40)
-        _lastViewed.value = trimmed
-        persistLastViewed(trimmed)
+        _lastViewed.value = updated
+        persistLastViewed(updated)
     }
 
     override fun clearLastViewed() {

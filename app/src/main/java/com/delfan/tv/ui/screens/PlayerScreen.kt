@@ -60,6 +60,7 @@ import com.delfan.tv.common.formatMillis
 import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.player.PlayerControls
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.StreamSource
@@ -89,6 +90,7 @@ fun PlayerScreen(
     }
     var currentEpisodeId by remember { mutableStateOf(episodeId) }
     val media = (mediaState as? RemoteUiState.Success)?.data
+    val showEnglishTitles by container.settings.showEnglishTitles.collectAsStateWithLifecycle()
     LaunchedEffect(media?.id) {
         if (trailer == null) media?.let { container.settings.recordLastViewed(it.id, it.title, it.type, it.posterUrl) }
     }
@@ -104,7 +106,7 @@ fun PlayerScreen(
         mutableStateOf<Result<StreamSource?>?>(null)
     }
     val source = sourceResult?.getOrNull()
-    val title = media?.title ?: "پخش"
+    val title = media?.displayTitle(showEnglishTitles) ?: "پخش"
     val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
     val qualities = if (trailer != null) emptyList() else episode?.streams ?: media?.streams ?: emptyList()

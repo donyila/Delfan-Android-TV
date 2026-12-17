@@ -268,7 +268,7 @@ fun PosterCard(
         }
         if (showTitle) {
             Text(
-                text = item.displayTitle(LocalShowEnglishTitles.current),
+                text = enriched.displayTitle(LocalShowEnglishTitles.current),
                 style = MaterialTheme.typography.labelLarge,
                 color = DelfanPalette.TextPrimary,
                 maxLines = 1,

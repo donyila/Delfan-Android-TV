@@ -226,9 +226,11 @@ private fun DetailContent(
     val playLabel = if (itemProgress != null) "ادامه پخش" else "پخش"
 
     LaunchedEffect(item.id) {
+        container.settings.recordLastViewed(item.id, item.title, item.type, item.posterUrl)
+    }
+    LaunchedEffect(item.id) {
         delay(200)
         runCatching { playFocus.requestFocus() }
-        container.settings.recordLastViewed(item.id, item.title, item.type, item.posterUrl)
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
