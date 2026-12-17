@@ -42,12 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +115,18 @@ fun HomeScreen(
             home = state.data,
             progress = container.settings.watchProgress.collectAsStateWithLifecycle().value,
             mode = mode,
-            container = container,
+            initialFocusKey = container.homeFocusKey,
+            onFocusKeyChange = { container.homeFocusKey = it },
+            enrichHero = { hero ->
+                val repo = container.catalogFor(mode)
+                val detailed = runCatching { repo.item(hero.id) }.getOrNull() ?: hero
+                runCatching {
+                    container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
+                }.getOrDefault(detailed)
+            },
+            resolveContinueItem = { id ->
+                runCatching { container.catalogFor(mode).item(id) }.getOrNull()
+            },
             onOpenItem = onOpenItem,
             onOpenMovies = onOpenMovies,
             onOpenSeries = onOpenSeries,
@@ -125,16 +138,19 @@ fun HomeScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeContentPane(
+internal fun HomeContentPane(
     home: HomeContent,
     progress: List<WatchProgress>,
     mode: DataMode,
-    container: AppContainer,
-    onOpenItem: (MediaItem) -> Unit,
-    onOpenMovies: () -> Unit,
-    onOpenSeries: () -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
-    onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
+    initialFocusKey: String? = null,
+    onFocusKeyChange: (String) -> Unit = {},
+    enrichHero: suspend (MediaItem) -> MediaItem = { it },
+    resolveContinueItem: suspend (String) -> MediaItem? = { null },
+    onOpenItem: (MediaItem) -> Unit = {},
+    onOpenMovies: () -> Unit = {},
+    onOpenSeries: () -> Unit = {},
+    onPlay: (mediaId: String, episodeId: String?) -> Unit = { _, _ -> },
+    onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val baseHeroes = remember(home) { home.hero.take(3) }
     val enrichedHeroes by produceState<List<MediaItem>>(
@@ -144,13 +160,7 @@ private fun HomeContentPane(
     ) {
         value = baseHeroes
         if (baseHeroes.isNotEmpty()) {
-            val repo = container.catalogFor(mode)
-            value = baseHeroes.map { hero ->
-                val detailed = runCatching { repo.item(hero.id) }.getOrNull() ?: hero
-                runCatching {
-                    container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
-                }.getOrDefault(detailed)
-            }
+            value = baseHeroes.map { hero -> enrichHero(hero) }
         }
     }
     val heroItems = if (enrichedHeroes.isNotEmpty()) enrichedHeroes else baseHeroes
@@ -159,6 +169,7 @@ private fun HomeContentPane(
     val continueWidth = (configuration.screenWidthDp * 0.23f).coerceIn(200f, 420f).dp
 
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val focusRequests = remember { mutableMapOf<String, FocusRequester>() }
     val heroFocus = remember { FocusRequester() }
     val itemsById = remember(home) {
@@ -168,8 +179,7 @@ private fun HomeContentPane(
     // Restore the previously focused poster (or hero) after returning from details.
     LaunchedEffect(Unit) {
         delay(300)
-        val saved = container.homeFocusKey
-        val requester = if (!saved.isNullOrBlank()) focusRequests[saved] else null
+        val requester = if (!initialFocusKey.isNullOrBlank()) focusRequests[initialFocusKey] else null
         runCatching { (requester ?: heroFocus).requestFocus() }
     }
     DisposableEffect(heroItems.map { it.id }) {
@@ -195,7 +205,13 @@ private fun HomeContentPane(
                         mode = mode,
                         progress = progress,
                         heroHeight = heroHeight,
-                        container = container,
+                        onHeroFocused = {
+                            // Focus bring-into-view aligns the focused button to the top edge,
+                            // which hides the upper Hero artwork. Always return to the top of
+                            // Home when focus enters Hero so the complete Hero stays visible.
+                            scope.launch { listState.scrollToItem(0) }
+                        },
+                        onPlayFocused = { onFocusKeyChange("hero") },
                         onOpenItem = onOpenItem,
                         onPlay = onPlay,
                         onPlayTrailer = onPlayTrailer,
@@ -239,10 +255,8 @@ private fun HomeContentPane(
                                     onClick = { onPlay(p.mediaId, p.episodeId) },
                                     widthDp = continueWidth,
                                     focusRequester = requester,
-                                    onFocus = { container.homeFocusKey = key },
-                                    resolveItem = { id ->
-                                        runCatching { container.catalogFor(mode).item(id) }.getOrNull()
-                                    },
+                                    onFocus = { onFocusKeyChange(key) },
+                                    resolveItem = resolveContinueItem,
                                 )
                             }
                         }
@@ -265,7 +279,7 @@ private fun HomeContentPane(
                     showTitle = false,
                     focusKeyPrefix = "row:${row.id}",
                     focusRequests = focusRequests,
-                    onItemFocused = { container.homeFocusKey = it },
+                    onItemFocused = { onFocusKeyChange(it) },
                 )
             }
 
@@ -289,7 +303,8 @@ private fun HeroCarousel(
     mode: DataMode,
     progress: List<WatchProgress>,
     heroHeight: androidx.compose.ui.unit.Dp,
-    container: AppContainer,
+    onHeroFocused: () -> Unit,
+    onPlayFocused: () -> Unit,
     onOpenItem: (MediaItem) -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
@@ -298,8 +313,12 @@ private fun HeroCarousel(
 ) {
     val pagerState = rememberPagerState(pageCount = { heroes.size })
     val scope = rememberCoroutineScope()
-    val configuration = LocalConfiguration.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home-hero")
+            .onFocusChanged { state -> if (state.hasFocus) onHeroFocused() },
+    ) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -314,7 +333,7 @@ private fun HeroCarousel(
                 progress = itemProgress,
                 heroHeight = heroHeight,
                 playFocus = if (page == 0) heroFocus else remember { FocusRequester() },
-                onPlayFocused = { container.homeFocusKey = "hero" },
+                onPlayFocused = onPlayFocused,
                 onPlay = {
                     val episodeId = if (item.type == MediaType.SERIES) {
                         itemProgress?.episodeId ?: item.seasons.firstOrNull()?.episodes?.firstOrNull()?.id

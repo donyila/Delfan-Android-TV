@@ -3,6 +3,8 @@ package com.delfan.tv.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -82,22 +85,24 @@ import com.delfan.tv.ui.screens.SettingsScreen
 import com.delfan.tv.ui.screens.SupportScreen
 import com.delfan.tv.ui.theme.DelfanPalette
 
-private data class RailEntry(val route: String, val label: String, val icon: ImageVector)
+internal data class RailEntry(val route: String, val label: String, val icon: ImageVector)
 
 // Only entries backed by real screens/features are present. There is no live TV
 // or trending endpoint in Delfan, so those placeholder destinations are omitted.
-private val railEntries = listOf(
+internal val railEntries = listOf(
     RailEntry(Routes.SEARCH, "جستجو", Icons.Filled.Search),
     RailEntry(Routes.HOME, "خانه", Icons.Filled.Home),
     RailEntry(Routes.MOVIES, "فیلم‌ها", Icons.Filled.Movie),
     RailEntry(Routes.SERIES, "سریال‌ها", Icons.Filled.Tv),
     RailEntry(Routes.COLLECTIONS, "مجموعه‌ها", Icons.Filled.VideoLibrary),
+    RailEntry(Routes.SETTINGS, "تنظیمات", Icons.Filled.Settings),
     RailEntry(Routes.LAST_VIEWED, "آخرین بازدیدها", Icons.Filled.History),
     RailEntry(Routes.GENRES, "ژانرها", Icons.Filled.Category),
     RailEntry(Routes.ACCOUNT, "حساب کاربری", Icons.Filled.Person),
-    RailEntry(Routes.SETTINGS, "تنظیمات", Icons.Filled.Settings),
     RailEntry(Routes.SUPPORT, "پشتیبانی", Icons.Filled.Info),
 )
+
+internal fun shouldShowRail(route: String?): Boolean = route == null || route in Routes.topLevel
 
 @Composable
 fun DelfanApp() {
@@ -108,7 +113,7 @@ fun DelfanApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showRail = currentRoute == null || currentRoute in Routes.topLevel
+    val showRail = shouldShowRail(currentRoute)
 
     // The outer shell is LTR so the rail is always on the left (as in the
     // design reference). Screen content is RTL for Persian.
@@ -308,7 +313,7 @@ private fun NavHostController.navigateTopLevel(route: String) {
 }
 
 @Composable
-private fun DelfanRail(
+internal fun DelfanRail(
     currentRoute: String?,
     mode: DataMode,
     onNavigate: (String) -> Unit,
@@ -346,7 +351,10 @@ private fun DelfanRail(
             }
             Spacer(Modifier.height(18.dp))
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
