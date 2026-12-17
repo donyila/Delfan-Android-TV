@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -21,6 +26,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.ui.theme.DelfanPalette
+
+private const val PREFETCH_COUNT = 3
+private const val PREFETCH_DELAY_MS = 350L
 
 /** A horizontal, lazily-built poster row with a cinematic section heading. */
 @Composable
@@ -40,6 +48,25 @@ fun SectionRow(
     if (items.isEmpty()) return
     val defaultWidth = (LocalConfiguration.current.screenWidthDp * 0.085f).coerceIn(86f, 176f).dp
     val posterWidth = cardWidth ?: defaultWidth
+    val listState = rememberLazyListState()
+    val tvdb = LocalTvdbRepository.current
+
+    // Visible cards enrich themselves immediately. After a short pause, prefetch
+    // at most a few following items so scrolling feels fast without flooding TVDB.
+    LaunchedEffect(items, tvdb) {
+        if (tvdb == null) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .collect { lastVisible ->
+                if (lastVisible >= 0) {
+                    delay(PREFETCH_DELAY_MS)
+                    val end = minOf(items.size - 1, lastVisible + PREFETCH_COUNT)
+                    for (index in (lastVisible + 1)..end) {
+                        tvdb.prefetch(items[index])
+                    }
+                }
+            }
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -59,6 +86,7 @@ fun SectionRow(
             }
         }
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(horizontal = startPadding.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

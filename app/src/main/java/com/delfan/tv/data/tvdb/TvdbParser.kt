@@ -26,6 +26,7 @@ object TvdbParser {
                 type = obj.optString("type").ifBlank { obj.optString("primary_type") },
                 imageUrl = obj.optString("image_url").takeIf { it.startsWith("http") },
                 overview = obj.optString("overview").takeIf { it.isNotBlank() },
+                aliases = parseAliases(obj.opt("aliases")),
             )
         }
         return result
@@ -38,10 +39,32 @@ object TvdbParser {
         val name = data.optString("name").trim()
         val artworks = parseArtworks(data.optJSONArray("artworks"))
         val isSeries = type == MediaType.SERIES
-        val logo = pickArtwork(artworks, if (isSeries) listOf(23, 22, 1) else listOf(23, 22, 1), preferText = true)
-        val backdrop = pickArtwork(artworks, if (isSeries) listOf(3) else listOf(15, 3), preferLandscape = true)
-        val poster = pickArtwork(artworks, if (isSeries) listOf(2) else listOf(14, 2))
-            ?: data.optString("image").takeIf { it.startsWith("http") }
+
+        // Official TVDB v4 artwork type ids (from /artworks/types):
+        // series ClearLogo=23, Background=3, Poster=2, Season poster=7, ClearArt=22, Banner=1
+        // movie  ClearLogo=25, Background=15, Poster=14, ClearArt=24, Banner=16
+        val originalLanguage = data.optString("originalLanguage")
+            .trim()
+            .takeIf { it.isNotBlank() && it != "null" }
+        val logo = pickArtwork(
+            artworks = artworks,
+            typeOrder = if (isSeries) listOf(23) else listOf(25),
+            preferText = true,
+            // English or the title's own original language; never an unrelated
+            // translated logo (for example a Chinese logo for an English film).
+            allowedLanguages = setOf("eng", null, originalLanguage),
+        )
+        val backdrop = pickArtwork(
+            artworks = artworks,
+            typeOrder = if (isSeries) listOf(3) else listOf(15),
+            preferLandscape = true,
+            preferNoText = true,
+        )
+        val poster = pickArtwork(
+            artworks = artworks,
+            typeOrder = if (isSeries) listOf(2) else listOf(14),
+            preferEnglish = true,
+        ) ?: data.optString("image").takeIf { it.startsWith("http") }
 
         val genres = data.optJSONArray("genres").names()
         val actors = parseCharacters(data.optJSONArray("characters"))
@@ -65,6 +88,7 @@ object TvdbParser {
                 count.takeIf { it > 0 }
             }
         } else null
+        val seasonPosters = if (isSeries) parseSeasonPosters(data.optJSONArray("seasons")) else emptyMap()
         val trailer = parseTrailer(data.optJSONArray("trailers"))
 
         return TvdbMediaMetadata(
@@ -83,6 +107,7 @@ object TvdbParser {
             runtimeMinutes = runtime?.takeIf { it > 0 },
             seasonCount = seasonCount,
             trailerUrl = trailer,
+            seasonPosters = seasonPosters,
         )
     }
 
@@ -112,6 +137,32 @@ object TvdbParser {
         return result to hasNext
     }
 
+    private fun parseAliases(value: Any?): List<String> = when (value) {
+        is JSONArray -> buildList {
+            for (i in 0 until value.length()) {
+                val alias = value.optString(i).trim()
+                if (alias.isNotBlank()) add(alias)
+            }
+        }
+        is String -> value.split('|', ',')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        else -> emptyList()
+    }
+
+    private fun parseSeasonPosters(array: JSONArray?): Map<Int, String> {
+        if (array == null) return emptyMap()
+        val result = LinkedHashMap<Int, String>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val number = obj.optString("number").toIntOrNull() ?: continue
+            if (number <= 0) continue
+            val image = obj.optString("image")
+            if (image.startsWith("http") && !result.containsKey(number)) result[number] = image
+        }
+        return result
+    }
+
     private fun parseArtworks(array: JSONArray?): List<TvdbArtwork> {
         if (array == null) return emptyList()
         val result = ArrayList<TvdbArtwork>(array.length())
@@ -137,16 +188,31 @@ object TvdbParser {
         typeOrder: List<Int>,
         preferText: Boolean = false,
         preferLandscape: Boolean = false,
+        preferNoText: Boolean = false,
+        preferEnglish: Boolean = false,
+        allowedLanguages: Set<String?>? = null,
     ): String? {
         for (type in typeOrder) {
-            val candidates = artworks.filter { it.type == type }
+            val candidates = artworks.filter { artwork ->
+                artwork.type == type && (allowedLanguages == null || artwork.language in allowedLanguages)
+            }
             if (candidates.isEmpty()) continue
             val best = candidates.sortedWith(
-                compareByDescending<TvdbArtwork> { it.language.equals("eng", ignoreCase = true) }
-                    .thenByDescending { it.language == null }
+                compareByDescending<TvdbArtwork> {
+                    when {
+                        preferEnglish && it.language.equals("eng", ignoreCase = true) -> 3
+                        preferEnglish && it.language == null -> 2
+                        preferEnglish -> 1
+                        allowedLanguages != null && it.language.equals("eng", ignoreCase = true) -> 3
+                        allowedLanguages != null && it.language == null -> 2
+                        else -> 1
+                    }
+                }
                     .thenByDescending { if (preferText) it.includesText else true }
-                    .thenByDescending { if (preferLandscape) it.width >= 1280 else true }
+                    .thenByDescending { if (preferNoText) !it.includesText else true }
+                    .thenByDescending { if (preferLandscape) it.width >= 1280 && it.width >= it.height else true }
                     .thenByDescending { it.score }
+                    .thenByDescending { it.width.toLong() * it.height.toLong() }
             ).firstOrNull()
             if (best != null) return best.image
         }
@@ -168,7 +234,9 @@ object TvdbParser {
         val rows = ArrayList<Pair<Int, String>>(array.length())
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
-            val name = obj.optString("name").trim()
+            // TVDB characters expose the actor name in personName; fall back to
+            // the character name when personName is absent.
+            val name = obj.optString("personName").trim().ifBlank { obj.optString("name").trim() }
             if (name.isBlank()) continue
             val featured = if (obj.optBoolean("isFeatured", false)) 0 else 1
             val sort = obj.optString("sort").toIntOrNull() ?: 9999

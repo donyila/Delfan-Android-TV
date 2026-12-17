@@ -5,143 +5,297 @@ import android.content.SharedPreferences
 import com.delfan.tv.BuildConfig
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
+enum class TvdbPriority { HIGH, NORMAL, LOW }
+
 /**
  * Matches Delfan items with TVDB, caches the result (positive or negative),
  * and applies artwork/metadata without touching Delfan stream links.
+ *
+ * Performance rules:
+ * - Memory + disk cache (7 days positive, 24 hours negative).
+ * - At most MAX_CONCURRENT network enrichments.
+ * - Single-flight per cache key so the same title is never fetched twice.
+ * - Search results are cached in memory for repeated titles.
+ * - Loading a poster never waits for the episode list.
+ * - Exceptions are recorded in diagnostics; they never block playback.
  */
 class TvdbRepository(
     context: Context,
     http: OkHttpClient,
     apiKey: String = BuildConfig.TVDB_API_KEY,
     pin: String = BuildConfig.TVDB_PIN,
+    private val detailProvider: (suspend (String) -> MediaItem?)? = null,
 ) {
     private data class CacheEntry(
         val key: String,
         val fetchedAt: Long,
         val meta: TvdbMediaMetadata?,
+        val score: Double? = null,
+        val reason: String? = null,
+        val query: String? = null,
     ) {
         fun isExpired(now: Long): Boolean =
             now - fetchedAt > if (meta == null) NEGATIVE_TTL_MS else POSITIVE_TTL_MS
     }
 
-    private val client = TvdbClient(http, apiKey, pin)
+    private data class Outcome(
+        val meta: TvdbMediaMetadata,
+        val score: Double,
+        val reason: String,
+        val query: String,
+    )
+
+    private data class SearchCacheEntry(
+        val fetchedAt: Long,
+        val results: List<TvdbSearchResult>,
+    )
+
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val memory = ConcurrentHashMap<String, CacheEntry>()
-    private val lock = Any()
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val diagnosticsTracker = TvdbDiagnosticsTracker(appContext, enabled = apiKey.isNotBlank())
+    val diagnostics: StateFlow<TvdbDiagnosticsState> = diagnosticsTracker.state
+
+    private val client = TvdbClient(
+        http = http,
+        apiKey = apiKey,
+        pin = pin,
+        listener = object : TvdbClientListener {
+            override fun onAuthResult(success: Boolean) = diagnosticsTracker.recordAuth(success)
+            override fun onSearchResult(success: Boolean) = diagnosticsTracker.recordSearch(success)
+            override fun onExtendedResult(success: Boolean) = diagnosticsTracker.recordExtended(success)
+        },
+    )
 
     val enabled: Boolean get() = client.enabled
 
-    suspend fun enrich(item: MediaItem): MediaItem {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gate = Semaphore(MAX_CONCURRENT)
+    private val memory = ConcurrentHashMap<String, CacheEntry>()
+    private val inFlight = ConcurrentHashMap<String, Deferred<CacheEntry?>>()
+    private val episodeInFlight = ConcurrentHashMap<String, Deferred<CacheEntry?>>()
+    private val searchCache = ConcurrentHashMap<String, SearchCacheEntry>()
+
+    /**
+     * Enriches one item. Returns the original item on no match or error.
+     * Set includeEpisodes=true only for the Details screen; Home rows skip the
+     * heavier episode request.
+     */
+    suspend fun enrich(
+        item: MediaItem,
+        includeEpisodes: Boolean = false,
+        priority: TvdbPriority = TvdbPriority.NORMAL,
+    ): MediaItem {
         if (item.isSample || !enabled) return item
+        // Priority is advisory: high-priority callers are launched before
+        // prefetch callers by the UI, and the gate bounds network concurrency.
+        val key = cacheKey(item)
         return withContext(Dispatchers.IO) {
-            val key = cacheKey(item)
-            val now = System.currentTimeMillis()
-            val cached = memory[item.id]?.takeIf { it.key == key && !it.isExpired(now) }
-                ?: readCache(item.id)?.takeIf { it.key == key && !it.isExpired(now) }
-            if (cached != null) {
-                memory[item.id] = cached
-                return@withContext applyMetadata(item, cached.meta)
+            var entry = resolveEntry(item, key, priority)
+            if (includeEpisodes && item.type == MediaType.SERIES && entry?.meta != null) {
+                val withEpisodes = ensureEpisodes(item, key, entry, priority)
+                if (withEpisodes != null) entry = withEpisodes
             }
-            val meta = runCatching { fetch(item) }.getOrNull()
-            val entry = CacheEntry(key, now, meta)
-            memory[item.id] = entry
-            writeCache(item.id, entry)
-            applyMetadata(item, meta)
+            val meta = entry?.meta ?: return@withContext item
+            TvdbApplier.apply(item, meta)
         }
     }
 
-    private suspend fun fetch(item: MediaItem): TvdbMediaMetadata? {
-        val type = item.type
-        val match: TvdbSearchResult? = if (!item.tvdbId.isNullOrBlank()) {
-            TvdbSearchResult(
-                id = item.tvdbId,
-                name = item.originalTitle ?: item.title,
-                year = item.year.takeIf { it > 0 },
-                type = if (type == MediaType.SERIES) "series" else "movie",
+    /** Starts a low-priority background lookup for an off-screen item. */
+    fun prefetch(item: MediaItem) {
+        if (item.isSample || !enabled) return
+        scope.launch {
+            runCatching { enrich(item, includeEpisodes = false, priority = TvdbPriority.LOW) }
+        }
+    }
+
+    /** Called from image composables to count Coil success/failure without logging URLs. */
+    fun recordImageLoad(success: Boolean) {
+        diagnosticsTracker.recordImage(success)
+    }
+
+    private suspend fun resolveEntry(item: MediaItem, key: String, priority: TvdbPriority): CacheEntry? {
+        cachedEntry(item.id, key, System.currentTimeMillis())?.let { return it }
+        val deferred = synchronized(inFlight) {
+            inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) {
+                try {
+                    val fresh = cachedEntry(item.id, key, System.currentTimeMillis())
+                    if (fresh != null) {
+                        fresh
+                    } else {
+                        gate.withPermit { fetchAndStore(item, key) }
+                    }
+                } catch (error: Exception) {
+                    TvdbLog.d("item mediaId=${item.id} result=exception type=${error.javaClass.simpleName}")
+                    null
+                } finally {
+                    inFlight.remove(key)
+                }
+            }.also { inFlight[key] = it }
+        }
+        deferred.start()
+        return deferred.await()
+    }
+
+    private suspend fun ensureEpisodes(
+        item: MediaItem,
+        key: String,
+        entry: CacheEntry,
+        priority: TvdbPriority,
+    ): CacheEntry? {
+        val meta = entry.meta ?: return entry
+        if (meta.episodes.isNotEmpty()) return entry
+        val episodeKey = "eps:${meta.tvdbId}"
+        val deferred = synchronized(episodeInFlight) {
+            episodeInFlight[episodeKey] ?: scope.async(start = CoroutineStart.LAZY) {
+                try {
+                    val episodes = gate.withPermit { client.episodes(meta.tvdbId) }
+                    if (episodes.isEmpty()) {
+                        entry
+                    } else {
+                        val updatedMeta = meta.copy(episodes = episodes)
+                        val updated = entry.copy(meta = updatedMeta)
+                        memory[item.id] = updated
+                        writeCache(item.id, updated)
+                        updated
+                    }
+                } catch (error: Exception) {
+                    TvdbLog.d("item mediaId=${item.id} episodes=exception type=${error.javaClass.simpleName}")
+                    entry
+                } finally {
+                    episodeInFlight.remove(episodeKey)
+                }
+            }.also { episodeInFlight[episodeKey] = it }
+        }
+        deferred.start()
+        return deferred.await()
+    }
+
+    private suspend fun fetchAndStore(item: MediaItem, key: String): CacheEntry {
+        diagnosticsTracker.recordAttempt(item.id)
+        // Home/list rows lack the original title and sometimes the movie/series type.
+        // Fetch Delfan detail once for matching; Details/Hero already pass detailLoaded=true.
+        val needsDetail = !item.detailLoaded || item.originalTitle.isNullOrBlank()
+        val provider = detailProvider
+        val detail = if (needsDetail && provider != null) {
+            runCatching { provider(item.id) }.getOrNull()
+        } else null
+        if (needsDetail && provider != null && detail == null) {
+            TvdbLog.d("item mediaId=${item.id} detail=unavailable; trying title-only match")
+        }
+        val base = detail ?: item
+        val searchItem = base.copy(
+            title = item.title.ifBlank { base.title },
+            originalTitle = base.originalTitle?.takeIf { it.isNotBlank() }
+                ?: item.originalTitle?.takeIf { it.isNotBlank() },
+            englishTitle = base.englishTitle?.takeIf { it.isNotBlank() }
+                ?: item.englishTitle?.takeIf { it.isNotBlank() },
+            year = base.year.takeIf { it > 0 } ?: item.year,
+            description = base.description.ifBlank { item.description },
+            genres = base.genres.ifEmpty { item.genres },
+            countries = base.countries.ifEmpty { item.countries },
+            cast = base.cast.ifEmpty { item.cast },
+            contentRating = base.contentRating?.takeIf { it.isNotBlank() } ?: item.contentRating,
+        )
+        val outcome = runCatching { findMatch(searchItem) }.getOrNull()
+        val now = System.currentTimeMillis()
+        val entry = CacheEntry(
+            key = key,
+            fetchedAt = now,
+            meta = outcome?.meta,
+            score = outcome?.score,
+            reason = outcome?.reason,
+            query = outcome?.query,
+        )
+        memory[item.id] = entry
+        writeCache(item.id, entry)
+        val meta = outcome?.meta
+        if (meta != null) {
+            diagnosticsTracker.recordMatch(item.id, meta)
+            TvdbLog.d(
+                "item mediaId=${item.id} title=${safe(item.title)} original=${safe(searchItem.originalTitle)} " +
+                    "result=match tvdbId=${meta.tvdbId} matchedName=${safe(meta.name)} " +
+                    "score=${"%.2f".format(outcome.score)} reason=${outcome.reason} query=${safe(outcome.query)} " +
+                    "logo=${meta.logoUrl != null} backdrop=${meta.backdropUrl != null} poster=${meta.posterUrl != null}"
             )
         } else {
-            val queries = buildList {
-                item.originalTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
-                item.title.trim().takeIf { it.isNotEmpty() && it != item.originalTitle?.trim() }?.let { add(it) }
-            }
-            var found: TvdbSearchResult? = null
-            for (query in queries) {
-                val results = client.search(query, type)
-                found = TvdbMatcher.choose(
-                    itemTitle = item.title,
-                    originalTitle = item.originalTitle,
-                    year = item.year.takeIf { it > 0 },
-                    type = type,
-                    results = results,
-                )
-                if (found != null) break
-            }
-            found
+            diagnosticsTracker.recordNoMatch(item.id)
+            TvdbLog.d(
+                "item mediaId=${item.id} title=${safe(item.title)} original=${safe(searchItem.originalTitle)} " +
+                    "result=no_match logo=false backdrop=false poster=false"
+            )
         }
-        val selected = match ?: return null
-        val extended = client.extended(type, selected.id) ?: return null
-        return if (type == MediaType.SERIES) {
-            extended.copy(episodes = client.episodes(selected.id))
-        } else {
-            extended
-        }
+        return entry
     }
 
-    private fun applyMetadata(item: MediaItem, meta: TvdbMediaMetadata?): MediaItem {
-        if (meta == null) return item
-        val seasons = if (item.type == MediaType.SERIES && meta.episodes.isNotEmpty()) {
-            val byKey = meta.episodes.associateBy { it.seasonNumber to it.number }
-            item.seasons.map { season ->
-                season.copy(
-                    episodes = season.episodes.map { episode ->
-                        val enriched = byKey[season.number to episode.number] ?: return@map episode
-                        episode.copy(
-                            title = enriched.name.ifBlank { episode.title },
-                            description = enriched.overview.ifBlank { episode.description },
-                            durationMinutes = enriched.runtimeMinutes ?: episode.durationMinutes,
-                            thumbnailUrl = enriched.imageUrl ?: episode.thumbnailUrl,
-                        )
-                    }
-                )
-            }
-        } else {
-            item.seasons
+    private suspend fun findMatch(item: MediaItem): Outcome? {
+        val directId = item.tvdbId?.trim()?.takeIf { it.isNotBlank() }
+        if (directId != null) {
+            val direct = client.extended(item.type, directId)
+            if (direct != null) return Outcome(direct, 1.0, "delfan-tvdb-id", directId)
         }
-        return item.copy(
-            originalTitle = item.originalTitle ?: meta.name.takeIf { it.isNotBlank() && it != item.title },
-            year = item.year.takeIf { it > 0 } ?: meta.year ?: 0,
-            genres = item.genres.ifEmpty { meta.genres },
-            countries = item.countries.ifEmpty { meta.countries },
-            cast = item.cast.ifEmpty { meta.actors },
-            durationMinutes = item.durationMinutes ?: meta.runtimeMinutes.takeIf { item.type == MediaType.MOVIE },
-            seasons = seasons,
-            posterUrl = item.posterUrl ?: meta.posterUrl,
-            artworkUrl = item.artworkUrl ?: meta.backdropUrl ?: meta.posterUrl,
-            logoUrl = meta.logoUrl ?: item.logoUrl,
-            backdropUrl = meta.backdropUrl ?: item.backdropUrl,
-            contentRating = item.contentRating ?: meta.contentRating,
-            tvdbId = meta.tvdbId,
-            tvdbOverview = meta.overview,
-            tvdbGenres = meta.genres,
-            tvdbCountries = meta.countries,
-            tvdbActors = meta.actors,
-            tvdbSeasonCount = meta.seasonCount,
-            tvdbRuntimeMinutes = meta.runtimeMinutes,
-        )
+        val queries = buildList {
+            item.originalTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+            item.englishTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+            item.title.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
+        }.distinctBy { TvdbMatcher.normalizeTitle(it) }
+        for (query in queries) {
+            val results = searchCached(query, item.type)
+            val match = TvdbMatcher.findBest(
+                itemTitle = item.title,
+                originalTitle = item.originalTitle,
+                englishTitle = item.englishTitle,
+                year = item.year.takeIf { it > 0 },
+                type = item.type,
+                results = results,
+            ) ?: continue
+            val meta = client.extended(item.type, match.result.id) ?: continue
+            return Outcome(meta, match.score, match.reason, query)
+        }
+        return null
     }
 
-    private fun cacheKey(item: MediaItem): String =
-        "${item.id}|${item.type.name}|${item.originalTitle ?: item.title}|${item.year}"
+    private suspend fun searchCached(query: String, type: MediaType): List<TvdbSearchResult> {
+        val key = "${type.name}:${TvdbMatcher.normalizeTitle(query)}"
+        val now = System.currentTimeMillis()
+        searchCache[key]?.takeIf { now - it.fetchedAt < SEARCH_CACHE_TTL_MS }?.let { return it.results }
+        val results = client.search(query, type)
+        // Do not cache empty results: they may be a transient login/network failure.
+        if (results.isNotEmpty()) {
+            if (searchCache.size > MAX_SEARCH_CACHE) searchCache.clear()
+            searchCache[key] = SearchCacheEntry(now, results)
+        }
+        return results
+    }
 
-    private fun readCache(mediaId: String): CacheEntry? = synchronized(lock) {
+    // Keyed by Delfan media id: list rows, Hero, Details and related cards must
+    // share one cached match even when their lightweight Delfan payloads differ.
+    private fun cacheKey(item: MediaItem): String = item.id
+
+    private fun cachedEntry(mediaId: String, key: String, now: Long): CacheEntry? {
+        memory[mediaId]?.takeIf { it.key == key && !it.isExpired(now) }?.let { return it }
+        val disk = readCache(mediaId)?.takeIf { it.key == key && !it.isExpired(now) }
+        if (disk != null) memory[mediaId] = disk
+        return disk
+    }
+
+    private fun readCache(mediaId: String): CacheEntry? = synchronized(CACHE_LOCK) {
         val raw = prefs.getString(CACHE_PREFIX + mediaId, null) ?: return null
         return runCatching {
             val obj = JSONObject(raw)
@@ -149,12 +303,19 @@ class TvdbRepository(
             val fetchedAt = obj.optLong("fetchedAt")
             val matched = obj.optBoolean("matched", false)
             val meta = if (matched) metaFromJson(obj.optJSONObject("meta")) else null
-            CacheEntry(key, fetchedAt, meta)
+            CacheEntry(
+                key = key,
+                fetchedAt = fetchedAt,
+                meta = meta,
+                score = if (obj.has("score")) obj.optDouble("score") else null,
+                reason = obj.stringOrNull("reason"),
+                query = obj.stringOrNull("query"),
+            )
         }.getOrNull()
     }
 
     private fun writeCache(mediaId: String, entry: CacheEntry) {
-        synchronized(lock) {
+        synchronized(CACHE_LOCK) {
             prefs.edit().putString(CACHE_PREFIX + mediaId, encodeEntry(entry)).apply()
         }
     }
@@ -163,6 +324,9 @@ class TvdbRepository(
         put("key", entry.key)
         put("fetchedAt", entry.fetchedAt)
         put("matched", entry.meta != null)
+        entry.score?.let { put("score", it) }
+        entry.reason?.let { put("reason", it) }
+        entry.query?.let { put("query", it) }
         entry.meta?.let { put("meta", metaToJson(it)) }
     }.toString()
 
@@ -182,6 +346,9 @@ class TvdbRepository(
         put("runtimeMinutes", meta.runtimeMinutes ?: JSONObject.NULL)
         put("seasonCount", meta.seasonCount ?: JSONObject.NULL)
         put("trailerUrl", meta.trailerUrl ?: JSONObject.NULL)
+        put("seasonPosters", JSONObject().apply {
+            meta.seasonPosters.forEach { (number, url) -> put(number.toString(), url) }
+        })
         put("episodes", JSONArray().apply {
             meta.episodes.forEach { episode ->
                 put(JSONObject().apply {
@@ -212,6 +379,14 @@ class TvdbRepository(
                 )
             }
         }
+        val seasonPosters = LinkedHashMap<Int, String>()
+        obj.optJSONObject("seasonPosters")?.let { posters ->
+            posters.keys().forEach { key ->
+                val number = key.toIntOrNull() ?: return@forEach
+                val url = posters.optString(key)
+                if (url.startsWith("http")) seasonPosters[number] = url
+            }
+        }
         return TvdbMediaMetadata(
             tvdbId = obj.optString("tvdbId"),
             type = obj.optString("type"),
@@ -229,6 +404,7 @@ class TvdbRepository(
             seasonCount = obj.optInt("seasonCount").takeIf { it > 0 && !obj.isNull("seasonCount") },
             trailerUrl = obj.stringOrNull("trailerUrl"),
             episodes = episodes,
+            seasonPosters = seasonPosters,
         )
     }
 
@@ -245,10 +421,18 @@ class TvdbRepository(
         return result
     }
 
+    private fun safe(value: String?): String =
+        value.orEmpty().replace('\n', ' ').replace('\r', ' ').take(80)
+
     private companion object {
-        const val PREFS_NAME = "delfan_tvdb_cache"
+        // New file name invalidates old v1.1 cache entries that stored wrong art priority/types.
+        const val PREFS_NAME = "delfan_tvdb_cache_v2"
         const val CACHE_PREFIX = "entry_"
         const val POSITIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000
+        const val SEARCH_CACHE_TTL_MS = 30L * 60 * 1000
+        const val MAX_SEARCH_CACHE = 200
+        const val MAX_CONCURRENT = 4
+        val CACHE_LOCK = Any()
     }
 }

@@ -8,6 +8,8 @@ data class TvdbSearchResult(
     val type: String,
     val imageUrl: String? = null,
     val overview: String? = null,
+    /** Alternative names returned by the TVDB search index. */
+    val aliases: List<String> = emptyList(),
 )
 
 data class TvdbArtwork(
@@ -36,8 +38,11 @@ data class TvdbMediaMetadata(
     val name: String,
     val year: Int?,
     val overview: String?,
+    /** ClearLogo (series type 23, movie type 25) in English or with no language tag. */
     val logoUrl: String?,
+    /** Background (series type 3, movie type 15). Never a poster. */
     val backdropUrl: String?,
+    /** Poster (series type 2, movie type 14). */
     val posterUrl: String?,
     val genres: List<String>,
     val countries: List<String>,
@@ -47,4 +52,6 @@ data class TvdbMediaMetadata(
     val seasonCount: Int?,
     val trailerUrl: String?,
     val episodes: List<TvdbEpisodeInfo> = emptyList(),
+    /** Season number -> season poster URL (artwork type 7). */
+    val seasonPosters: Map<Int, String> = emptyMap(),
 )

@@ -41,6 +41,8 @@ data class Season(
     val number: Int,
     val title: String,
     val episodes: List<Episode>,
+    /** TVDB season poster (artwork type 7), when available. */
+    val posterUrl: String? = null,
 )
 
 /**
@@ -54,6 +56,8 @@ data class MediaItem(
     val id: String,
     val title: String,
     val originalTitle: String? = null,
+    /** English title parsed from Delfan metadata when distinct from the original title. */
+    val englishTitle: String? = null,
     val type: MediaType,
     val year: Int,
     val imdb: Double? = null,
@@ -69,16 +73,26 @@ data class MediaItem(
     val featured: Boolean = false,
     val accentIndex: Int = 0,
     val collectionIds: List<String> = emptyList(),
+    /** Primary vertical poster. TVDB poster after enrichment, otherwise Delfan poster. */
     val posterUrl: String? = null,
+    /** Delfan landscape artwork only. TVDB artwork never goes into this field. */
     val artworkUrl: String? = null,
+    /** Original Delfan vertical poster kept as fallback after TVDB enrichment. */
+    val delfanPosterUrl: String? = null,
+    /** Original Delfan landscape artwork kept as fallback after TVDB enrichment. */
+    val delfanArtworkUrl: String? = null,
     val trailerUrl: String? = null,
     val statePlay: Boolean = false,
     val stateDownload: Boolean = false,
     val isFavorite: Boolean = false,
     /** True only for locally bundled demonstration data. */
     val isSample: Boolean = true,
+    /** True when this item came from Delfan's detail endpoint (has original title and real type). */
+    val detailLoaded: Boolean = false,
     // TVDB enrichment. Delfan remains the source of truth for playback and streams.
+    /** TVDB ClearLogo only. Null means the UI must show the text title. */
     val logoUrl: String? = null,
+    /** TVDB landscape background only. Never a poster. */
     val backdropUrl: String? = null,
     val contentRating: String? = null,
     val tvdbId: String? = null,

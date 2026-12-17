@@ -115,6 +115,109 @@ class TvdbParserTest {
     }
 
     @Test
+    fun usesActorPersonNameForCastWhenAvailable() {
+        val raw = """
+            {"data":{"id":81189,"name":"Breaking Bad","year":"2008",
+              "characters":[
+                {"name":"Walter White","personName":"Bryan Cranston","isFeatured":true,"sort":1},
+                {"name":"Skyler White","personName":"Anna Gunn","isFeatured":true,"sort":2}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.SERIES)!!
+        assertEquals(listOf("Bryan Cranston", "Anna Gunn"), meta.actors)
+    }
+
+    @Test
+    fun parsesAliasesFromSearchResults() {
+        val raw = """
+            {"data":[
+              {"tvdb_id":"327417","name":"La casa de papel","year":"2017","primary_type":"series",
+               "aliases":["Money Heist","خانه کاغذی"]}
+            ]}
+        """.trimIndent()
+        val result = TvdbParser.parseSearch(raw).single()
+        assertEquals(listOf("Money Heist", "خانه کاغذی"), result.aliases)
+    }
+
+    @Test
+    fun picksMovieClearLogoType25AndIgnoresClearArtAndBanner() {
+        val raw = """
+            {"data":{
+              "id":148,"name":"Avengers: Endgame","year":"2019","runtime":181,
+              "artworks":[
+                {"image":"https://artworks.thetvdb.com/banner.jpg","type":16,"language":"eng","score":100,"width":758,"height":140,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/clearart.png","type":24,"language":"eng","score":100,"width":1000,"height":562,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/movie-logo.png","type":25,"language":"eng","score":5,"width":800,"height":310,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/movie-poster.jpg","type":14,"language":"eng","score":5,"width":680,"height":1000,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/movie-bg.jpg","type":15,"language":null,"score":5,"width":1920,"height":1080,"includesText":false}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.MOVIE)!!
+        assertEquals("https://artworks.thetvdb.com/movie-logo.png", meta.logoUrl)
+        assertEquals("https://artworks.thetvdb.com/movie-poster.jpg", meta.posterUrl)
+        assertEquals("https://artworks.thetvdb.com/movie-bg.jpg", meta.backdropUrl)
+    }
+
+    @Test
+    fun rejectsNonEnglishLogoAndNonLogoArtworkTypes() {
+        val raw = """
+            {"data":{
+              "id":362547,"name":"The Odyssey","year":"2026",
+              "artworks":[
+                {"image":"https://artworks.thetvdb.com/logo-zh.png","type":25,"language":"zhtw","score":100,"width":800,"height":310,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/series-banner.jpg","type":1,"language":"eng","score":100,"width":758,"height":140,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/clearart.png","type":22,"language":"eng","score":100,"width":1000,"height":562,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/poster.jpg","type":14,"language":"eng","score":5,"width":680,"height":1000,"includesText":true}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.MOVIE)!!
+        assertNull(meta.logoUrl)
+        assertNull(meta.backdropUrl)
+        assertEquals("https://artworks.thetvdb.com/poster.jpg", meta.posterUrl)
+    }
+
+    @Test
+    fun seriesWithoutClearLogoDoesNotUseBannerOrClearArtAsLogo() {
+        val raw = """
+            {"data":{
+              "id":1,"name":"Show","year":"2026",
+              "seasons":[{"number":0,"image":"https://artworks.thetvdb.com/s0.jpg"},{"number":1,"image":"https://artworks.thetvdb.com/s1.jpg"}],
+              "artworks":[
+                {"image":"https://artworks.thetvdb.com/banner.jpg","type":1,"language":"eng","score":100,"width":758,"height":140,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/clearart.png","type":22,"language":"eng","score":100,"width":1000,"height":562,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/bg.jpg","type":3,"language":null,"score":5,"width":1920,"height":1080,"includesText":false},
+                {"image":"https://artworks.thetvdb.com/poster.jpg","type":2,"language":"eng","score":5,"width":680,"height":1000,"includesText":true}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.SERIES)!!
+        assertNull(meta.logoUrl)
+        assertEquals("https://artworks.thetvdb.com/bg.jpg", meta.backdropUrl)
+        assertEquals("https://artworks.thetvdb.com/poster.jpg", meta.posterUrl)
+        assertEquals("https://artworks.thetvdb.com/s1.jpg", meta.seasonPosters[1])
+        assertNull(meta.seasonPosters[0])
+        assertEquals(1, meta.seasonCount)
+    }
+
+    @Test
+    fun acceptsLogoInOriginalLanguageForForeignTitle() {
+        val raw = """
+            {"data":{
+              "id":485756,"name":"Eşref Tek","year":"2026","originalLanguage":"tur",
+              "artworks":[
+                {"image":"https://artworks.thetvdb.com/logo-tr.png","type":23,"language":"tur","score":5,"width":800,"height":310,"includesText":true},
+                {"image":"https://artworks.thetvdb.com/poster.jpg","type":2,"language":"eng","score":5,"width":680,"height":1000,"includesText":true}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.SERIES)!!
+        assertEquals("https://artworks.thetvdb.com/logo-tr.png", meta.logoUrl)
+    }
+
+    @Test
     fun trailerUrlMustBeDirectMedia() {
         assertTrue(isPlayableTrailerUrl("http://example.com/Trailer/film.mp4"))
         assertTrue(isPlayableTrailerUrl("https://cdn.example.com/trailer.m3u8?token=1"))

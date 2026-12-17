@@ -27,6 +27,7 @@ class TvdbClient(
     private val http: OkHttpClient,
     private val apiKey: String,
     private val pin: String = "",
+    private val listener: TvdbClientListener? = null,
 ) {
     val enabled: Boolean = apiKey.isNotBlank()
 
@@ -64,10 +65,11 @@ class TvdbClient(
             .header("Accept", "application/json")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
-        val response = executeRaw(request) ?: return@withLock null
-        if (response.code !in 200..299) {
+        val response = executeRaw(request)
+        if (response == null || response.code !in 200..299) {
             token = null
             tokenExpiresAt = 0L
+            runCatching { listener?.onAuthResult(false) }
             return@withLock null
         }
         val newToken = runCatching {
@@ -76,10 +78,12 @@ class TvdbClient(
         if (newToken.isBlank()) {
             token = null
             tokenExpiresAt = 0L
+            runCatching { listener?.onAuthResult(false) }
             return@withLock null
         }
         token = newToken
         tokenExpiresAt = now + TOKEN_LIFETIME_MS
+        runCatching { listener?.onAuthResult(true) }
         newToken
     }
 
@@ -145,7 +149,9 @@ class TvdbClient(
                 "query" to query.trim(),
                 "type" to if (type == MediaType.SERIES) "series" else "movie",
             ),
-        ) ?: return emptyList()
+        )
+        runCatching { listener?.onSearchResult(json != null) }
+        if (json == null) return emptyList()
         return TvdbParser.parseSearch(json.toString())
     }
 
@@ -155,7 +161,9 @@ class TvdbClient(
         } else {
             "/movies/$tvdbId/extended"
         }
-        val json = getObject(path) ?: return null
+        val json = getObject(path)
+        runCatching { listener?.onExtendedResult(json != null) }
+        if (json == null) return null
         return TvdbParser.parseExtended(json.toString(), type)
     }
 

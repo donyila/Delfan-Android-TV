@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
 import com.delfan.tv.BuildConfig
+import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.R
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
@@ -43,6 +44,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val autoPlayNext by settings.autoPlayNext.collectAsStateWithLifecycle()
     val mode by settings.dataMode.collectAsStateWithLifecycle()
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
+    val tvdbDiag by container.tvdb.diagnostics.collectAsStateWithLifecycle()
     var message by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -71,6 +73,40 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     text = "نمونه آفلاین",
                     selected = mode == DataMode.SAMPLE,
                     onClick = { settings.setDataMode(DataMode.SAMPLE) },
+                )
+            }
+        }
+
+        SettingsCard(title = "وضعیت TVDB") {
+            val authLabel = when (tvdbDiag.authenticated) {
+                true -> "موفق"
+                false -> "ناموفق"
+                null -> "هنوز تلاش نشده"
+            }
+            Text(
+                text = if (tvdbDiag.enabled) {
+                    "TVDB فعال است. کلید و توکن نمایش داده نمی‌شوند."
+                } else {
+                    "TVDB غیرفعال است: کلید TVDB در زمان ساخت APK تنظیم نشده است."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (tvdbDiag.enabled) DelfanPalette.TextSecondary else DelfanPalette.Warning,
+            )
+            Text(
+                text = "احراز هویت: $authLabel • عناوین بررسی‌شده: ${tvdbDiag.attemptedTitles.toPersianDigits()}\n" +
+                    "تطبیق‌یافته: ${tvdbDiag.matchedTitles.toPersianDigits()} • بدون تطبیق: ${tvdbDiag.failedTitles.toPersianDigits()}\n" +
+                    "دارای Poster: ${tvdbDiag.titlesWithPoster.toPersianDigits()} • Logo: ${tvdbDiag.titlesWithLogo.toPersianDigits()} • Backdrop: ${tvdbDiag.titlesWithBackdrop.toPersianDigits()}\n" +
+                    "جست‌وجو: ${tvdbDiag.searchSuccesses.toPersianDigits()} موفق / ${tvdbDiag.searchFailures.toPersianDigits()} خطا • " +
+                    "اطلاعات کامل: ${tvdbDiag.extendedSuccesses.toPersianDigits()} موفق / ${tvdbDiag.extendedFailures.toPersianDigits()} خطا\n" +
+                    "بارگذاری تصویر (این نشست): ${tvdbDiag.imageLoadSuccesses.toPersianDigits()} موفق / ${tvdbDiag.imageLoadFailures.toPersianDigits()} خطا",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextPrimary,
+            )
+            tvdbDiag.lastResult?.let {
+                Text(
+                    text = "آخرین نتیجه: $it",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DelfanPalette.TextMuted,
                 )
             }
         }

@@ -65,8 +65,10 @@ import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.BackdropArt
+import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.ContinueWatchingCard
 import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.LoadingPane
@@ -139,7 +141,9 @@ private fun HomeContentPane(
             // The home list item only has the Persian title. Load its Delfan
             // detail first so the original title is available for a safe TVDB match.
             val detailed = runCatching { container.catalogFor(mode).item(hero.id) }.getOrNull() ?: hero
-            value = runCatching { container.tvdb.enrich(detailed) }.getOrDefault(detailed)
+            value = runCatching {
+                container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
+            }.getOrDefault(detailed)
         }
     }
     val heroItem = enrichedHero ?: hero
@@ -237,6 +241,9 @@ private fun HomeContentPane(
                                     widthDp = continueWidth,
                                     focusRequester = requester,
                                     onFocus = { container.homeFocusKey = key },
+                                    resolveItem = { id ->
+                                        runCatching { container.catalogFor(mode).item(id) }.getOrNull()
+                                    },
                                 )
                             }
                         }
@@ -290,7 +297,9 @@ private fun HeroBanner(
     onPlayTrailer: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val tvdb = LocalTvdbRepository.current
     val overview = item.description.ifBlank { item.tvdbOverview.orEmpty() }
+    val logoUrl = item.logoUrl?.takeIf { it.startsWith("http") }
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
     val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
@@ -299,7 +308,7 @@ private fun HeroBanner(
         (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
     } else null
     val seasonCount = if (item.type == MediaType.SERIES) {
-        item.seasons.size.takeIf { it > 0 } ?: item.tvdbSeasonCount
+        item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 }
     } else null
 
     Box(
@@ -373,15 +382,17 @@ private fun HeroBanner(
                     .widthIn(max = 460.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (!item.logoUrl.isNullOrBlank()) {
+                if (logoUrl != null) {
                     SubcomposeAsyncImage(
                         model = ImageRequest.Builder(context)
-                            .data(item.logoUrl)
+                            .data(logoUrl)
                             .crossfade(true)
                             .build(),
                         contentDescription = item.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.height(logoHeight).widthIn(max = 460.dp),
+                        onSuccess = { tvdb?.recordImageLoad(true) },
+                        onError = { tvdb?.recordImageLoad(false) },
                         loading = {
                             Text(
                                 text = item.title,

@@ -39,7 +39,13 @@ class AppContainer(context: Context) {
     val auth: AuthRepository = remoteAuth
     private val remoteCatalog = DelfanRemoteRepository(client, sessions, settings) { remoteAuth.state.value }
     private val sampleCatalog = SampleDelfanRepository()
-    val tvdb = TvdbRepository(appContext, http)
+    val tvdb = TvdbRepository(
+        context = appContext,
+        http = http,
+        detailProvider = { id ->
+            runCatching { remoteCatalog.metadataDetail(id) }.getOrNull()
+        },
+    )
     /** Last focused Home element, restored after returning from details. */
     var homeFocusKey: String? = null
     private val remoteStreams = DelfanRemoteStreamResolver { remoteCatalog.playbackDetail(it) }

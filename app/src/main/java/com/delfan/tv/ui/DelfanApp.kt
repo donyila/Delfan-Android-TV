@@ -61,6 +61,7 @@ import com.delfan.tv.DelfanTvApplication
 import com.delfan.tv.R
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.navigation.Routes
+import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.screens.AccountScreen
 import com.delfan.tv.ui.screens.CatalogKind
@@ -118,7 +119,10 @@ fun DelfanApp() {
                     onNavigate = { route -> navController.navigateTopLevel(route) },
                 )
             }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalTvdbRepository provides container.tvdb,
+            ) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,

@@ -1,0 +1,74 @@
+package com.delfan.tv.data.tvdb
+
+import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
+
+/**
+ * Applies TVDB artwork and metadata to a Delfan item without touching Delfan
+ * stream links or playback identifiers.
+ *
+ * Image fields stay independent:
+ * - posterUrl becomes the TVDB poster; Delfan poster is kept in delfanPosterUrl.
+ * - backdropUrl holds a TVDB background only.
+ * - logoUrl holds a TVDB ClearLogo only.
+ * - artworkUrl stays Delfan artwork; Delfan fallback is kept in delfanArtworkUrl.
+ */
+object TvdbApplier {
+
+    fun apply(item: MediaItem, meta: TvdbMediaMetadata): MediaItem {
+        val delfanPoster = item.delfanPosterUrl ?: item.posterUrl
+        val delfanArtwork = item.delfanArtworkUrl ?: item.artworkUrl
+
+        val seasons = if (item.type == MediaType.SERIES &&
+            (meta.episodes.isNotEmpty() || meta.seasonPosters.isNotEmpty())
+        ) {
+            val byKey = meta.episodes.associateBy { it.seasonNumber to it.number }
+            item.seasons.map { season ->
+                val episodes = season.episodes.map { episode ->
+                    val enriched = byKey[season.number to episode.number] ?: return@map episode
+                    episode.copy(
+                        title = enriched.name.ifBlank { episode.title },
+                        description = enriched.overview.ifBlank { episode.description },
+                        durationMinutes = enriched.runtimeMinutes ?: episode.durationMinutes,
+                        thumbnailUrl = enriched.imageUrl ?: episode.thumbnailUrl,
+                    )
+                }
+                season.copy(
+                    episodes = episodes,
+                    posterUrl = meta.seasonPosters[season.number] ?: season.posterUrl,
+                )
+            }
+        } else {
+            item.seasons.map { season ->
+                val poster = meta.seasonPosters[season.number] ?: season.posterUrl
+                if (poster == season.posterUrl) season else season.copy(posterUrl = poster)
+            }
+        }
+
+        return item.copy(
+            originalTitle = item.originalTitle?.takeIf { it.isNotBlank() }
+                ?: meta.name.takeIf { it.isNotBlank() && it != item.title },
+            year = item.year.takeIf { it > 0 } ?: meta.year ?: 0,
+            genres = item.genres.ifEmpty { meta.genres },
+            countries = item.countries.ifEmpty { meta.countries },
+            cast = item.cast.ifEmpty { meta.actors },
+            durationMinutes = item.durationMinutes
+                ?: meta.runtimeMinutes.takeIf { item.type == MediaType.MOVIE },
+            seasons = seasons,
+            delfanPosterUrl = delfanPoster,
+            delfanArtworkUrl = delfanArtwork,
+            posterUrl = meta.posterUrl ?: delfanPoster,
+            artworkUrl = delfanArtwork,
+            backdropUrl = meta.backdropUrl,
+            logoUrl = meta.logoUrl,
+            contentRating = item.contentRating?.takeIf { it.isNotBlank() } ?: meta.contentRating,
+            tvdbId = meta.tvdbId,
+            tvdbOverview = meta.overview,
+            tvdbGenres = meta.genres,
+            tvdbCountries = meta.countries,
+            tvdbActors = meta.actors,
+            tvdbSeasonCount = meta.seasonCount,
+            tvdbRuntimeMinutes = meta.runtimeMinutes,
+        )
+    }
+}

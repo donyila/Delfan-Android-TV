@@ -1,0 +1,110 @@
+package com.delfan.tv.data.tvdb
+
+import com.delfan.tv.domain.model.Episode
+import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
+import com.delfan.tv.domain.model.Season
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TvdbApplierTest {
+
+    private fun episode() = Episode(
+        id = "100-s1-e1",
+        number = 1,
+        title = "قسمت ۱",
+        description = "",
+        durationMinutes = 0,
+        streams = emptyList(),
+        thumbnailUrl = null,
+    )
+
+    private fun delfanItem() = MediaItem(
+        id = "100",
+        title = "عنوان فارسی",
+        type = MediaType.SERIES,
+        year = 2026,
+        posterUrl = "http://delfan.example/poster.jpg",
+        artworkUrl = "http://delfan.example/art.jpg",
+        delfanPosterUrl = "http://delfan.example/poster.jpg",
+        delfanArtworkUrl = "http://delfan.example/art.jpg",
+        seasons = listOf(Season(number = 1, title = "فصل ۱", episodes = listOf(episode()))),
+        isSample = false,
+    )
+
+    private fun meta(
+        poster: String? = "https://tvdb.example/poster.jpg",
+        backdrop: String? = "https://tvdb.example/bg.jpg",
+        logo: String? = "https://tvdb.example/logo.png",
+    ) = TvdbMediaMetadata(
+        tvdbId = "555",
+        type = "series",
+        name = "Original Title",
+        year = 2026,
+        overview = "TVDB overview",
+        logoUrl = logo,
+        backdropUrl = backdrop,
+        posterUrl = poster,
+        genres = listOf("Drama"),
+        countries = listOf("آمریکا"),
+        actors = listOf("Actor One"),
+        contentRating = "TV-MA",
+        runtimeMinutes = 48,
+        seasonCount = 2,
+        trailerUrl = null,
+        episodes = listOf(
+            TvdbEpisodeInfo(
+                seasonNumber = 1,
+                number = 1,
+                name = "Pilot",
+                overview = "First episode",
+                imageUrl = "https://tvdb.example/ep1.jpg",
+                runtimeMinutes = 50,
+            )
+        ),
+        seasonPosters = mapOf(1 to "https://tvdb.example/season1.jpg"),
+    )
+
+    @Test
+    fun tvdbPosterBackdropLogoReplaceDelfanButDelfanFallbacksStayIndependent() {
+        val result = TvdbApplier.apply(delfanItem(), meta())
+
+        assertEquals("https://tvdb.example/poster.jpg", result.posterUrl)
+        assertEquals("http://delfan.example/poster.jpg", result.delfanPosterUrl)
+        assertEquals("https://tvdb.example/bg.jpg", result.backdropUrl)
+        assertEquals("https://tvdb.example/logo.png", result.logoUrl)
+        // TVDB backdrop must never be stored as Delfan artwork.
+        assertEquals("http://delfan.example/art.jpg", result.artworkUrl)
+        assertEquals("http://delfan.example/art.jpg", result.delfanArtworkUrl)
+        assertEquals("555", result.tvdbId)
+        assertEquals("TVDB overview", result.tvdbOverview)
+        assertEquals("TV-MA", result.contentRating)
+        assertEquals(48, result.tvdbRuntimeMinutes)
+        assertEquals(2, result.tvdbSeasonCount)
+
+        val season = result.seasons.single()
+        assertEquals("https://tvdb.example/season1.jpg", season.posterUrl)
+        val ep = season.episodes.single()
+        assertEquals("Pilot", ep.title)
+        assertEquals("First episode", ep.description)
+        assertEquals("https://tvdb.example/ep1.jpg", ep.thumbnailUrl)
+        assertEquals(50, ep.durationMinutes)
+        // Playback id and streams stay Delfan's.
+        assertEquals("100-s1-e1", ep.id)
+        assertEquals(emptyList<Any>(), ep.streams)
+    }
+
+    @Test
+    fun missingTvdbArtworkKeepsDelfanPosterAndShowsTextInsteadOfWrongLogo() {
+        val result = TvdbApplier.apply(
+            delfanItem(),
+            meta(poster = null, backdrop = null, logo = null),
+        )
+        assertEquals("http://delfan.example/poster.jpg", result.posterUrl)
+        assertEquals("http://delfan.example/art.jpg", result.artworkUrl)
+        assertNull(result.backdropUrl)
+        assertNull(result.logoUrl)
+        assertEquals("555", result.tvdbId)
+    }
+}

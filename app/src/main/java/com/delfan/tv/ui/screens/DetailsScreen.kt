@@ -63,6 +63,7 @@ import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import com.delfan.tv.AppContainer
+import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
 import com.delfan.tv.common.isPlayableTrailerUrl
@@ -71,8 +72,10 @@ import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.BackdropArt
+import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.CastCard
 import com.delfan.tv.ui.components.CircleActionButton
 import com.delfan.tv.ui.components.ErrorPane
@@ -155,7 +158,9 @@ private fun DetailContent(
         key3 = baseItem.originalTitle,
     ) {
         value = baseItem
-        value = runCatching { container.tvdb.enrich(baseItem) }.getOrDefault(baseItem)
+        value = runCatching {
+            container.tvdb.enrich(baseItem, includeEpisodes = true, priority = TvdbPriority.HIGH)
+        }.getOrDefault(baseItem)
     }
     val item = enriched
     val favorites by container.settings.favorites.collectAsStateWithLifecycle()
@@ -377,12 +382,14 @@ private fun DetailsHero(
     onPlayTrailer: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val tvdb = LocalTvdbRepository.current
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
+    val logoUrl = ArtworkSelection.logo(item).firstOrNull()
     val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
     val rating = item.contentRating?.takeIf { it.isNotBlank() }
     val duration = (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
     val seasonCount = if (item.type == MediaType.SERIES) {
-        item.seasons.size.takeIf { it > 0 } ?: item.tvdbSeasonCount
+        item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 }
     } else null
 
     Box(
@@ -455,15 +462,17 @@ private fun DetailsHero(
                     .widthIn(max = 460.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (!item.logoUrl.isNullOrBlank()) {
+                if (logoUrl != null) {
                     SubcomposeAsyncImage(
                         model = ImageRequest.Builder(context)
-                            .data(item.logoUrl)
+                            .data(logoUrl)
                             .crossfade(true)
                             .build(),
                         contentDescription = item.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.height(logoHeight).widthIn(max = 460.dp),
+                        onSuccess = { tvdb?.recordImageLoad(true) },
+                        onError = { tvdb?.recordImageLoad(false) },
                         loading = {
                             Text(
                                 text = item.title,
@@ -509,7 +518,7 @@ private fun DetailsHero(
                 if (rating != null) {
                     MetaTag(if (rating.all { it.isDigit() }) "${rating.toPersianDigits()}+" else rating)
                 }
-                if (item.type == MediaType.MOVIE && duration != null) {
+                if (duration != null) {
                     Text(
                         text = formatMinutes(duration),
                         style = MaterialTheme.typography.labelLarge,
@@ -658,6 +667,17 @@ private fun DetailsInfo(
             item.contentRating?.takeIf { it.isNotBlank() }?.let {
                 InfoLine("رده سنی", if (it.all { ch -> ch.isDigit() }) "${it.toPersianDigits()}+" else it)
             }
+            (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }?.let {
+                InfoLine(
+                    if (item.type == MediaType.SERIES) "مدت هر قسمت" else "مدت زمان",
+                    formatMinutes(it),
+                )
+            }
+            if (item.type == MediaType.SERIES) {
+                (item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 })?.let {
+                    InfoLine("تعداد فصل", "${it.toPersianDigits()} فصل")
+                }
+            }
             item.dubbing?.takeIf { it.isNotBlank() }?.let {
                 InfoLine("صداگذاری", it)
             }
@@ -772,7 +792,7 @@ private fun EpisodeRow(
                     title = "قسمت ${episode.number.toPersianDigits()}",
                     aspectRatio = 16f / 9f,
                     modifier = Modifier.fillMaxWidth(),
-                    imageUrl = episode.thumbnailUrl ?: item.artworkUrl ?: item.posterUrl,
+                    imageCandidates = ArtworkSelection.episode(item, episode),
                 )
             }
             Column(

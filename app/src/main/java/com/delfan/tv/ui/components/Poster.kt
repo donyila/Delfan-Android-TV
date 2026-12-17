@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.WatchProgress
@@ -60,8 +67,8 @@ private val PosterPalettes = listOf(
 private fun List<List<Color>>.colorFor(index: Int): List<Color> = this[index.mod(size)]
 
 /**
- * Vertical poster artwork. When a remote poster is missing or fails to load,
- * the gradient remains visible as a deliberate placeholder (never a broken icon).
+ * Vertical poster artwork. Candidate order is TVDB poster, Delfan poster,
+ * Delfan artwork, placeholder. A failed request advances to the next URL.
  */
 @Composable
 fun PosterArt(
@@ -71,11 +78,30 @@ fun PosterArt(
     aspectRatio: Float = 2f / 3f,
     showInitial: Boolean = true,
     imageUrl: String? = null,
+    imageCandidates: List<String>? = null,
 ) {
     val context = LocalContext.current
+    val tvdb = LocalTvdbRepository.current
     val colors = PosterPalettes.colorFor(item?.accentIndex ?: 0)
     val displayTitle = title ?: item?.title.orEmpty()
-    val remoteImage = imageUrl ?: item?.posterUrl ?: item?.artworkUrl
+    val candidates = remember(
+        item?.posterUrl,
+        item?.delfanPosterUrl,
+        item?.artworkUrl,
+        item?.delfanArtworkUrl,
+        imageUrl,
+        imageCandidates,
+    ) {
+        val urls = when {
+            imageCandidates != null -> imageCandidates
+            imageUrl != null -> listOfNotNull(imageUrl) + ArtworkSelection.poster(item)
+            else -> ArtworkSelection.poster(item)
+        }
+        ArtworkSelection.distinctUrls(*urls.toTypedArray())
+    }
+    var attempt by remember(candidates) { mutableIntStateOf(0) }
+    val currentUrl = candidates.getOrNull(attempt)
+
     Box(
         modifier = modifier
             .aspectRatio(aspectRatio)
@@ -103,15 +129,20 @@ fun PosterArt(
                 size = Size(size.width, size.height),
             )
         }
-        if (!remoteImage.isNullOrBlank()) {
+        if (currentUrl != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(remoteImage)
+                    .data(currentUrl)
                     .crossfade(true)
                     .build(),
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { tvdb?.recordImageLoad(true) },
+                onError = {
+                    tvdb?.recordImageLoad(false)
+                    attempt = if (attempt < candidates.lastIndex) attempt + 1 else candidates.size
+                },
             )
         } else if (showInitial && displayTitle.isNotBlank()) {
             Text(
@@ -127,7 +158,8 @@ fun PosterArt(
 
 /**
  * Full-bleed backdrop used by Hero and Title Details. Fallback order:
- * TVDB backdrop, Delfan artwork, Delfan poster, then a dark gradient.
+ * TVDB background, Delfan artwork, Delfan poster, then a dark gradient.
+ * A TVDB poster is never used as the first backdrop when artwork exists.
  */
 @Composable
 fun BackdropArt(
@@ -135,10 +167,29 @@ fun BackdropArt(
     modifier: Modifier = Modifier,
     title: String? = null,
     imageUrl: String? = null,
+    imageCandidates: List<String>? = null,
 ) {
     val context = LocalContext.current
+    val tvdb = LocalTvdbRepository.current
     val displayTitle = title ?: item?.title.orEmpty()
-    val model = imageUrl ?: item?.backdropUrl ?: item?.artworkUrl ?: item?.posterUrl
+    val candidates = remember(
+        item?.backdropUrl,
+        item?.artworkUrl,
+        item?.delfanArtworkUrl,
+        item?.posterUrl,
+        item?.delfanPosterUrl,
+        imageUrl,
+        imageCandidates,
+    ) {
+        val urls = when {
+            imageCandidates != null -> imageCandidates
+            imageUrl != null -> listOfNotNull(imageUrl) + ArtworkSelection.backdrop(item)
+            else -> ArtworkSelection.backdrop(item)
+        }
+        ArtworkSelection.distinctUrls(*urls.toTypedArray())
+    }
+    var attempt by remember(candidates) { mutableIntStateOf(0) }
+    val currentUrl = candidates.getOrNull(attempt)
     val colors = PosterPalettes.colorFor((item?.accentIndex ?: 0) + 2)
     Box(
         modifier = modifier.background(Brush.linearGradient(colors.map { it.copy(alpha = 0.55f) })),
@@ -150,15 +201,20 @@ fun BackdropArt(
                 center = Offset(size.width * 0.7f, size.height * 0.35f),
             )
         }
-        if (!model.isNullOrBlank()) {
+        if (currentUrl != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(model)
+                    .data(currentUrl)
                     .crossfade(true)
                     .build(),
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+                onSuccess = { tvdb?.recordImageLoad(true) },
+                onError = {
+                    tvdb?.recordImageLoad(false)
+                    attempt = if (attempt < candidates.lastIndex) attempt + 1 else candidates.size
+                },
             )
         }
     }
@@ -176,6 +232,9 @@ fun PosterCard(
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
 ) {
+    // Every poster card (Home rows, related, search, catalogue, account)
+    // enriches itself from TVDB. The Delfan item is shown first.
+    val enriched = rememberEnrichedItem(item) ?: item
     val shape = RoundedCornerShape(10.dp)
     val sizeModifier = when {
         widthDp != null -> Modifier.width(widthDp)
@@ -197,7 +256,7 @@ fun PosterCard(
             onFocus = onFocus,
         ) {
             PosterArt(
-                item = item,
+                item = enriched,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(2f / 3f),
@@ -213,7 +272,8 @@ fun PosterCard(
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
             )
             Text(
-                text = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits().orEmpty(),
+                text = (enriched.year.takeIf { it > 0 } ?: item.year.takeIf { it > 0 })
+                    ?.toString()?.toPersianDigits().orEmpty(),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
                 maxLines = 1,
@@ -233,7 +293,20 @@ fun ContinueWatchingCard(
     widthDp: Dp? = null,
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
+    resolveItem: (suspend (String) -> MediaItem?)? = null,
 ) {
+    var resolved by remember(progress.mediaId) { mutableStateOf(item) }
+    LaunchedEffect(item) {
+        if (item != null) resolved = item
+    }
+    LaunchedEffect(progress.mediaId) {
+        if (resolved == null && resolveItem != null) {
+            resolved = runCatching { resolveItem(progress.mediaId) }.getOrNull()
+        }
+    }
+    val base = resolved ?: item
+    val enriched = rememberEnrichedItem(base)
+    val artwork = enriched ?: base
     TvFocusable(
         onClick = onClick,
         modifier = modifier.width(widthDp ?: 240.dp),
@@ -250,11 +323,11 @@ fun ContinueWatchingCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Box {
                 PosterArt(
-                    item = item,
+                    item = artwork,
                     title = progress.title,
                     aspectRatio = 16f / 9f,
                     modifier = Modifier.fillMaxWidth(),
-                    imageUrl = item?.artworkUrl ?: item?.posterUrl,
+                    imageCandidates = ArtworkSelection.backdrop(artwork),
                 )
                 Box(
                     modifier = Modifier

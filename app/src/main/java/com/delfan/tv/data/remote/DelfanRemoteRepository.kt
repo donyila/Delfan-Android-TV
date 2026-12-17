@@ -7,6 +7,7 @@ import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.NewsItem
 import com.delfan.tv.domain.repository.AuthState
 import com.delfan.tv.domain.repository.DelfanRepository
@@ -26,6 +27,7 @@ class DelfanRemoteRepository(
 ) : DelfanRepository {
 
     private val detailCache = ConcurrentHashMap<String, DetailResult>()
+    private val metadataCache = ConcurrentHashMap<String, Pair<Long, DetailResult>>()
 
     @Volatile
     private var homeCache: Pair<Long, HomeContent>? = null
@@ -75,7 +77,7 @@ class DelfanRemoteRepository(
             ),
             page = page,
         )
-        val items = DtoParser.mediaList(obj.array("all"))
+        val items = DtoParser.mediaList(obj.array("all"), MediaType.MOVIE)
         val totalRaw = obj.optString("total_page").trim()
         val total = totalRaw.toIntOrNull()
         val hasMore = items.isNotEmpty() && (total == null || page < total)
@@ -95,7 +97,7 @@ class DelfanRemoteRepository(
             ),
             page = page,
         )
-        val items = DtoParser.mediaList(obj.array("all"))
+        val items = DtoParser.mediaList(obj.array("all"), MediaType.SERIES)
         val totalRaw = obj.optString("total_page").trim()
         val total = totalRaw.toIntOrNull()
         val hasMore = items.isNotEmpty() && (total == null || page < total)
@@ -136,6 +138,19 @@ class DelfanRemoteRepository(
     }
 
     override suspend fun item(id: String): MediaItem? = playbackDetail(id)?.item
+
+    /**
+     * Short-lived detail lookup for supplementing list items (original title,
+     * description metadata). It never replaces playbackDetail for stream links.
+     */
+    suspend fun metadataDetail(id: String): MediaItem? {
+        val now = System.currentTimeMillis()
+        metadataCache[id]?.takeIf { now - it.first < METADATA_CACHE_TTL_MS }?.let { return it.second.item }
+        val detail = playbackDetail(id) ?: return null
+        if (metadataCache.size > MAX_METADATA_CACHE) metadataCache.clear()
+        metadataCache[id] = now to detail
+        return detail.item
+    }
 
     override suspend fun related(mediaId: String): List<MediaItem> {
         detailCache[mediaId]?.let { return it.related }
@@ -250,5 +265,7 @@ class DelfanRemoteRepository(
 
     private companion object {
         const val HOME_CACHE_TTL_MS = 60_000L
+        const val METADATA_CACHE_TTL_MS = 10 * 60_000L
+        const val MAX_METADATA_CACHE = 300
     }
 }

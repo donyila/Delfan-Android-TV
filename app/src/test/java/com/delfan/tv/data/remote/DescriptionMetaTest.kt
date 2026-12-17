@@ -26,6 +26,20 @@ class DescriptionMetaTest {
     }
 
     @Test
+    fun extractsEnglishTitleAndHandlesGuillemetAgeLabelAndCountryLabel() {
+        val raw = """
+            نام اصلی : کلی فیس<br>نام انگلیسی: Clayface<br>ژانر : ترسناک | هیجان انگیز<br>رده سنی» 13<br>محصول کشور: آمریکا<br>
+            خلاصه داستان : یک بازیگر شکل عوض می‌کند.<br>ادامه داستان.
+        """.trimIndent()
+        val meta = DtoParser.parseDescription(raw)
+        assertEquals("کلی فیس", meta.originalTitle)
+        assertEquals("Clayface", meta.englishTitle)
+        assertEquals("13", meta.contentRating)
+        assertEquals(listOf("آمریکا"), meta.countries)
+        assertTrue(meta.summary!!.contains("ادامه داستان"))
+    }
+
+    @Test
     fun detailUsesCleanSummaryAndMergedCast() {
         val raw = """
             {
