@@ -50,6 +50,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val autoPlayNext by settings.autoPlayNext.collectAsStateWithLifecycle()
     val mode by settings.dataMode.collectAsStateWithLifecycle()
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
+    val showEnglishTitles by settings.showEnglishTitles.collectAsStateWithLifecycle()
     val tvdbDiag by container.tvdb.diagnostics.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
@@ -254,6 +255,26 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
             }
             message?.let {
                 Text(text = it, style = MaterialTheme.typography.bodyMedium, color = DelfanPalette.Accent)
+            }
+        }
+
+        SettingsCard(title = "زبان عنوان‌ها") {
+            Text(
+                text = "حالت خاموش: عنوان فارسی یا عنوان دریافتی از API دلفان. حالت روشن: عنوان انگلیسی معتبر در صورت وجود (از TVDB یا متادیتای دلفان).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvChip(
+                    text = "خاموش",
+                    selected = !showEnglishTitles,
+                    onClick = { settings.setShowEnglishTitles(false) },
+                )
+                TvChip(
+                    text = "تغییر عناوین به انگلیسی",
+                    selected = showEnglishTitles,
+                    onClick = { settings.setShowEnglishTitles(true) },
+                )
             }
         }
 

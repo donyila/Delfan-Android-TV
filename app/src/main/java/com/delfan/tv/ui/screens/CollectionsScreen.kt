@@ -5,33 +5,44 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.delfan.tv.AppContainer
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Collection
-import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.LoadingPane
 import com.delfan.tv.ui.components.RemoteUiState
@@ -39,6 +50,9 @@ import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 
 private val collectionGradients = listOf(
     listOf(Color(0xFF013C6E), Color(0xFF29B6F6)),
@@ -53,35 +67,133 @@ fun CollectionsScreen(
     onOpenCollection: (Collection) -> Unit,
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
-    var reload by remember { mutableStateOf(0) }
-    val state = loadState("collections-$mode", mode, reload) {
-        container.catalogFor(mode).collections()
-    }
-    when (state) {
-        is RemoteUiState.Loading -> LoadingPane(mode)
-        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
-        is RemoteUiState.Success -> LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 300.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                ScreenHeading(
-                    title = "کالکشن‌ها",
-                    subtitle = if (mode == DataMode.REMOTE) "مجموعه‌های منتخب سرور دلفان" else "مجموعه‌های داده نمونه",
-                )
+    var items by remember { mutableStateOf<List<Collection>>(emptyList()) }
+    var page by remember { mutableStateOf(1) }
+    var hasMore by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reloadToken by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+
+    fun fetchFirst() {
+        loading = true
+        error = null
+        items = emptyList()
+        page = 1
+        hasMore = true
+        scope.launch {
+            try {
+                val repo = container.catalogFor(mode)
+                val result = repo.collectionsPage(1)
+                items = result.items
+                hasMore = result.hasMore && result.items.isNotEmpty()
+                page = 1
+            } catch (e: Exception) {
+                error = e.message ?: "دریافت کالکشن‌ها ناموفق بود."
+            } finally {
+                loading = false
             }
-            items(state.data, key = { it.id }) { collection ->
-                val index = state.data.indexOf(collection)
-                CollectionCard(
-                    collection = collection,
-                    gradient = collectionGradients[index.mod(collectionGradients.size)],
-                    onClick = { onOpenCollection(collection) },
-                )
+        }
+    }
+
+    fun loadMore() {
+        if (loading || loadingMore || !hasMore) return
+        loadingMore = true
+        val nextPage = page + 1
+        scope.launch {
+            try {
+                val repo = container.catalogFor(mode)
+                val result = repo.collectionsPage(nextPage)
+                val existing = items.map { it.id }.toSet()
+                val newItems = result.items.filter { it.id !in existing }
+                items = items + newItems
+                hasMore = result.hasMore && newItems.isNotEmpty()
+                page = nextPage
+            } catch (e: Exception) {
+                // ignore; keep existing
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+
+    LaunchedEffect(mode, reloadToken) {
+        fetchFirst()
+    }
+
+    LaunchedEffect(gridState) {
+        snapshotFlow {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = gridState.layoutInfo.totalItemsCount
+            total > 0 && last >= total - 3
+        }.collect { nearEnd ->
+            if (nearEnd && hasMore && !loadingMore && items.isNotEmpty()) {
+                loadMore()
+            }
+        }
+    }
+
+    if (loading && items.isEmpty()) {
+        LoadingPane(mode)
+        return
+    }
+    if (error != null && items.isEmpty()) {
+        ErrorPane(error!!, mode, container.settings, onRetry = { reloadToken++ })
+        return
+    }
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Adaptive(minSize = 300.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DelfanPalette.Background),
+        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            ScreenHeading(
+                title = "کالکشن‌ها",
+                subtitle = if (mode == DataMode.REMOTE) "مجموعه‌های منتخب سرور دلفان" else "مجموعه‌های داده نمونه",
+            )
+        }
+        items(items, key = { it.id }) { collection ->
+            val index = items.indexOf(collection)
+            CollectionCard(
+                collection = collection,
+                gradient = collectionGradients[index.mod(collectionGradients.size)],
+                onClick = { onOpenCollection(collection) },
+            )
+        }
+        if (loadingMore) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(color = DelfanPalette.Accent)
+                }
+            }
+        }
+        if (items.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "موردی در این دسته پیدا نشد.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = DelfanPalette.TextSecondary,
+                    )
+                }
             }
         }
     }
@@ -106,12 +218,27 @@ private fun CollectionCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(gradient))
-                .padding(horizontal = 20.dp, vertical = 22.dp),
+                .background(Brush.linearGradient(gradient)),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (collection.posterUrl != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                        .data(collection.posterUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = collection.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = collection.title,
                     style = MaterialTheme.typography.titleLarge,
@@ -136,38 +263,6 @@ private fun CollectionCard(
                     color = Color.White.copy(alpha = 0.75f),
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun CollectionDetailScreen(
-    container: AppContainer,
-    collectionId: String,
-    onOpenItem: (MediaItem) -> Unit,
-) {
-    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
-    var reload by remember { mutableStateOf(0) }
-    val state = loadState("collection-$collectionId-$mode", mode, reload) {
-        val repo = container.catalogFor(mode)
-        val collection = repo.collection(collectionId)
-        val items = repo.collectionItems(collectionId)
-        collection to items
-    }
-    when (state) {
-        is RemoteUiState.Loading -> LoadingPane(mode)
-        is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
-        is RemoteUiState.Success -> {
-            val (collection, items) = state.data
-            CatalogScreen(
-                container = container,
-                title = collection?.title ?: "کالکشن",
-                kind = CatalogKind.GENRE,
-                genreId = collectionId,
-                onOpenItem = onOpenItem,
-                subtitle = collection?.description?.takeIf { it.isNotBlank() } ?: "${items.size.toPersianDigits()} عنوان",
-                itemsOverride = items,
-            )
         }
     }
 }

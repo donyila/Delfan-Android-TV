@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
@@ -61,15 +62,18 @@ import com.delfan.tv.DelfanTvApplication
 import com.delfan.tv.R
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.navigation.Routes
+import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.screens.AccountScreen
+import com.delfan.tv.ui.screens.CastDetailScreen
 import com.delfan.tv.ui.screens.CatalogKind
 import com.delfan.tv.ui.screens.CatalogScreen
 import com.delfan.tv.ui.screens.CollectionDetailScreen
 import com.delfan.tv.ui.screens.CollectionsScreen
 import com.delfan.tv.ui.screens.DetailsScreen
 import com.delfan.tv.ui.screens.GenresScreen
+import com.delfan.tv.ui.screens.LastViewedScreen
 import com.delfan.tv.ui.screens.HomeScreen
 import com.delfan.tv.ui.screens.LoginScreen
 import com.delfan.tv.ui.screens.PlayerScreen
@@ -88,6 +92,7 @@ private val railEntries = listOf(
     RailEntry(Routes.MOVIES, "فیلم‌ها", Icons.Filled.Movie),
     RailEntry(Routes.SERIES, "سریال‌ها", Icons.Filled.Tv),
     RailEntry(Routes.COLLECTIONS, "مجموعه‌ها", Icons.Filled.VideoLibrary),
+    RailEntry(Routes.LAST_VIEWED, "آخرین بازدیدها", Icons.Filled.History),
     RailEntry(Routes.GENRES, "ژانرها", Icons.Filled.Category),
     RailEntry(Routes.ACCOUNT, "حساب کاربری", Icons.Filled.Person),
     RailEntry(Routes.SETTINGS, "تنظیمات", Icons.Filled.Settings),
@@ -99,6 +104,7 @@ fun DelfanApp() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as DelfanTvApplication).container }
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val showEnglishTitles by container.settings.showEnglishTitles.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -122,6 +128,7 @@ fun DelfanApp() {
             CompositionLocalProvider(
                 LocalLayoutDirection provides LayoutDirection.Rtl,
                 LocalTvdbRepository provides container.tvdb,
+                LocalShowEnglishTitles provides showEnglishTitles,
             ) {
                 NavHost(
                     navController = navController,
@@ -185,6 +192,25 @@ fun DelfanApp() {
                             onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
                         )
                     }
+                    composable(Routes.LAST_VIEWED) {
+                        LastViewedScreen(
+                            container = container,
+                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                        )
+                    }
+                    composable(
+                        route = Routes.CAST_PATTERN,
+                        arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                    ) { entry ->
+                        val castId = entry.arguments?.getString("id").orEmpty()
+                        CastDetailScreen(
+                            castId = castId,
+                            container = container,
+                            onBack = { navController.popBackStack() },
+                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                        )
+                    }
                     composable(
                         route = Routes.COLLECTION_PATTERN,
                         arguments = listOf(navArgument("id") { type = NavType.StringType }),
@@ -213,6 +239,7 @@ fun DelfanApp() {
                             onBack = { navController.popBackStack() },
                             onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            onOpenCast = { castId -> navController.navigate(Routes.cast(castId)) },
                             onPlayTrailer = { mediaId, trailerUrl ->
                                 navController.navigate(Routes.player(mediaId, null, trailerUrl))
                             },

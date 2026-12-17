@@ -1,0 +1,54 @@
+package com.delfan.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.delfan.tv.AppContainer
+import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.components.ErrorPane
+import com.delfan.tv.ui.components.LoadingPane
+import com.delfan.tv.ui.components.RemoteUiState
+import com.delfan.tv.ui.components.ScreenHeading
+import com.delfan.tv.ui.theme.DelfanPalette
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun CastDetailScreen(
+    castId: String,
+    container: AppContainer,
+    onBack: () -> Unit,
+    onOpenItem: (com.delfan.tv.domain.model.MediaItem) -> Unit,
+) {
+    val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    var reload by remember { mutableStateOf(0) }
+    val state = com.delfan.tv.ui.components.loadState("cast-$castId-$mode", mode, reload) {
+        container.catalogFor(mode).castWorks(castId)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DelfanPalette.Background)
+            .padding(horizontal = 40.dp, vertical = 20.dp),
+    ) {
+        ScreenHeading(title = "آثار مرتبط", subtitle = null)
+        when (state) {
+            is RemoteUiState.Loading -> LoadingPane(mode)
+            is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
+            is RemoteUiState.Success -> CatalogScreen(
+                container = container,
+                title = "آثار مرتبط",
+                kind = CatalogKind.GENRE,
+                onOpenItem = onOpenItem,
+                itemsOverride = state.data,
+            )
+        }
+    }
+}

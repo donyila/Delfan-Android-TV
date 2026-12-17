@@ -4,6 +4,16 @@ package com.delfan.tv.domain.model
 enum class MediaType { MOVIE, SERIES }
 
 /** Persian catalogue labels. */
+/** Display title respecting the user's English-title preference. */
+fun MediaItem.displayTitle(showEnglish: Boolean): String {
+    if (showEnglish) {
+        val candidate = englishTitle?.takeIf { it.isNotBlank() }
+            ?: originalTitle?.takeIf { it.isNotBlank() && it != title }
+        if (candidate != null) return candidate
+    }
+    return title
+}
+
 val MediaType.label: String
     get() = when (this) {
         MediaType.MOVIE -> "فیلم سینمایی"

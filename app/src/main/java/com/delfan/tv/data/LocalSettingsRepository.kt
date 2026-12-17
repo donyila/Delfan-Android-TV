@@ -52,6 +52,9 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
     private val _insecureLoginAllowed = MutableStateFlow(prefs.getBoolean(KEY_INSECURE_LOGIN, false))
     override val insecureLoginAllowed: StateFlow<Boolean> = _insecureLoginAllowed.asStateFlow()
 
+    private val _showEnglishTitles = MutableStateFlow(prefs.getBoolean(KEY_ENGLISH_TITLES, false))
+    override val showEnglishTitles: StateFlow<Boolean> = _showEnglishTitles.asStateFlow()
+
     override fun setSubtitleScale(scale: Float) {
         _subtitleScale.value = scale
         prefs.edit().putFloat(KEY_SUBTITLE, scale).apply()
@@ -130,6 +133,11 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         prefs.edit().putBoolean(KEY_INSECURE_LOGIN, enabled).apply()
     }
 
+    override fun setShowEnglishTitles(enabled: Boolean) {
+        _showEnglishTitles.value = enabled
+        prefs.edit().putBoolean(KEY_ENGLISH_TITLES, enabled).apply()
+    }
+
     private fun persistProgress(list: List<WatchProgress>) {
         val array = JSONArray()
         list.forEach { p ->
@@ -176,5 +184,6 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_SEARCHES = "search_history"
         const val KEY_DATA_MODE = "data_mode"
         const val KEY_INSECURE_LOGIN = "insecure_login_allowed"
+        const val KEY_ENGLISH_TITLES = "show_english_titles"
     }
 }

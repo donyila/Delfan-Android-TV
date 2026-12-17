@@ -434,20 +434,32 @@ fun PlayerScreen(
                             color = Color.White,
                         )
                     }
-                    // Progress bar (display only; seek with the ±10s buttons).
+                    // Focusable seek bar: D-pad left/right seeks by 10s.
                     val fraction = if (durationMs > 0) {
                         (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     } else 0f
+                    val seekFocus = remember { FocusRequester() }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
+                            .height(16.dp)
+                            .focusRequester(seekFocus)
+                            .focusable()
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                                when (ev.nativeKeyEvent.keyCode) {
+                                    KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10_000L); true }
+                                    KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(10_000L); true }
+                                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); true }
+                                    else -> false
+                                }
+                            }
                             .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
-                                .height(8.dp)
+                                .height(16.dp)
                                 .background(Color(0xFF4BC6FD), RoundedCornerShape(50)),
                         )
                     }

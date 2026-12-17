@@ -109,9 +109,15 @@ class DelfanRemoteRepository(
         return DtoParser.genreList(obj)
     }
 
-    override suspend fun collections(): List<Collection> {
-        val obj = api(DelfanProtocol.FILE_VIDEOS, "collection_list", page = 1)
-        return DtoParser.collectionList(obj)
+    override suspend fun collections(): List<Collection> = collectionsPage(1).items
+
+    override suspend fun collectionsPage(page: Int): com.delfan.tv.domain.model.PageResult<Collection> {
+        val obj = api(DelfanProtocol.FILE_VIDEOS, "collection_list", page = page)
+        val items = DtoParser.collectionList(obj)
+        val totalRaw = obj.optString("total_page").trim()
+        val total = totalRaw.toIntOrNull()
+        val hasMore = items.isNotEmpty() && (total == null || page < total)
+        return com.delfan.tv.domain.model.PageResult(items, page, hasMore)
     }
 
     override suspend fun collection(id: String): Collection? = collections().firstOrNull { it.id == id }
@@ -157,9 +163,29 @@ class DelfanRemoteRepository(
         return playbackDetail(mediaId)?.related.orEmpty()
     }
 
-    override suspend fun byGenre(genreId: String): List<MediaItem> = byGenrePage(genreId, 1).items
+    override suspend fun titleCast(mediaId: String): List<com.delfan.tv.domain.model.CastMember> {
+        return playbackDetail(mediaId)?.cast.orEmpty()
+    }
 
-    override suspend fun byGenrePage(genreId: String, page: Int): com.delfan.tv.domain.model.PageResult<MediaItem> {
+    override suspend fun castWorks(castId: String): List<MediaItem> {
+        if (castId.isBlank()) return emptyList()
+        val obj = api(
+            file = DelfanProtocol.FILE_VIDEOS,
+            action = "show_movie_cast",
+            params = listOf("cast_id" to castId, "cast_type" to "cast"),
+            page = 1,
+        )
+        return DtoParser.mediaList(obj.array("movie_list"))
+    }
+
+    override suspend fun byGenre(genreId: String): List<MediaItem> = byGenrePage(genreId, 1, null).items
+
+    override suspend fun byGenrePage(genreId: String, page: Int, typeHint: com.delfan.tv.domain.model.MediaType?): com.delfan.tv.domain.model.PageResult<MediaItem> {
+        val stateSerie = when (typeHint) {
+            com.delfan.tv.domain.model.MediaType.SERIES -> "1"
+            com.delfan.tv.domain.model.MediaType.MOVIE -> "0"
+            null -> ""
+        }
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "filter_search",
@@ -172,12 +198,13 @@ class DelfanRemoteRepository(
                 "sort_by" to "",
                 "year_from" to "",
                 "year_to" to "",
-                "StateSerie" to "",
+                "StateSerie" to stateSerie,
                 "search_text" to "",
             ),
             page = page,
         )
-        val items = DtoParser.mediaList(obj.array("all"))
+        val rawItems = DtoParser.mediaList(obj.array("all"))
+        val items = if (typeHint != null) rawItems.filter { it.type == typeHint } else rawItems
         val isEndRaw = obj.optString("is_end").trim()
         val isEnd = isEndRaw.equals("1", ignoreCase = true) ||
             isEndRaw.equals("true", ignoreCase = true) ||

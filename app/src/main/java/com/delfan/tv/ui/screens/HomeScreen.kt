@@ -63,11 +63,13 @@ import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.BackdropArt
+import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.ContinueWatchingCard
 import com.delfan.tv.ui.components.ErrorPane
@@ -395,7 +397,7 @@ private fun HeroBanner(
                         onError = { error -> tvdb?.recordImageLoad(false, error.result.throwable) },
                         loading = {
                             Text(
-                                text = item.title,
+                                text = item.displayTitle(LocalShowEnglishTitles.current),
                                 style = MaterialTheme.typography.displayLarge,
                                 color = Color.White,
                                 maxLines = 2,
@@ -404,7 +406,7 @@ private fun HeroBanner(
                         },
                         error = {
                             Text(
-                                text = item.title,
+                                text = item.displayTitle(LocalShowEnglishTitles.current),
                                 style = MaterialTheme.typography.displayLarge,
                                 color = Color.White,
                                 maxLines = 2,
@@ -415,7 +417,7 @@ private fun HeroBanner(
                     )
                 } else {
                     Text(
-                        text = item.title,
+                        text = item.displayTitle(LocalShowEnglishTitles.current),
                         style = MaterialTheme.typography.displayLarge,
                         color = Color.White,
                         maxLines = 2,

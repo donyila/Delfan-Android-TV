@@ -23,7 +23,8 @@ interface DelfanRepository {
     suspend fun allSeries(): List<MediaItem>
     suspend fun moviesPage(page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
     suspend fun seriesPage(page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
-    suspend fun byGenrePage(genreId: String, page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
+    suspend fun collectionsPage(page: Int = 1): com.delfan.tv.domain.model.PageResult<com.delfan.tv.domain.model.Collection>
+    suspend fun byGenrePage(genreId: String, page: Int = 1, typeHint: com.delfan.tv.domain.model.MediaType? = null): com.delfan.tv.domain.model.PageResult<MediaItem>
     suspend fun searchPage(query: String, page: Int = 1): com.delfan.tv.domain.model.PageResult<MediaItem>
     suspend fun genres(): List<Genre>
     suspend fun collections(): List<Collection>
@@ -35,6 +36,8 @@ interface DelfanRepository {
     suspend fun news(): List<NewsItem>
     suspend fun search(query: String): List<MediaItem>
     suspend fun related(mediaId: String): List<MediaItem>
+    suspend fun titleCast(mediaId: String): List<com.delfan.tv.domain.model.CastMember> = emptyList()
+    suspend fun castWorks(castId: String): List<MediaItem> = emptyList()
 
     /** True when this repository can change favorites on the server. */
     suspend fun isRemoteAccount(): Boolean = false
@@ -54,6 +57,8 @@ interface SettingsRepository {
     val dataMode: StateFlow<DataMode>
     /** Explicit acknowledgement required before credentials/tokens go over HTTP. */
     val insecureLoginAllowed: StateFlow<Boolean>
+    /** When true, prefer the English title (from TVDB/Delfan metadata) for display. */
+    val showEnglishTitles: StateFlow<Boolean>
 
     fun setSubtitleScale(scale: Float)
     fun setAutoPlayNext(enabled: Boolean)
@@ -68,6 +73,7 @@ interface SettingsRepository {
     fun clearSearchHistory()
     fun setDataMode(mode: DataMode)
     fun setInsecureLoginAllowed(enabled: Boolean)
+    fun setShowEnglishTitles(enabled: Boolean)
 }
 
 sealed interface AuthState {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +46,7 @@ import coil.request.ImageRequest
 import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.ui.theme.DelfanPalette
 
@@ -220,6 +222,8 @@ fun BackdropArt(
     }
 }
 
+val LocalShowEnglishTitles = compositionLocalOf { false }
+
 /** Vertical poster card for movies/series rows and grids. */
 @Composable
 fun PosterCard(
@@ -264,7 +268,7 @@ fun PosterCard(
         }
         if (showTitle) {
             Text(
-                text = item.title,
+                text = item.displayTitle(LocalShowEnglishTitles.current),
                 style = MaterialTheme.typography.labelLarge,
                 color = DelfanPalette.TextPrimary,
                 maxLines = 1,

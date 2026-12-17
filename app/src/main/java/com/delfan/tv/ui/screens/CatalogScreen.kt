@@ -160,10 +160,11 @@ private fun PagedCatalog(
         val job = scope.launch {
             try {
                 val repo = container.catalogFor(mode)
+                val typeHint = if (kind == CatalogKind.MOVIES) com.delfan.tv.domain.model.MediaType.MOVIE else if (kind == CatalogKind.SERIES) com.delfan.tv.domain.model.MediaType.SERIES else null
                 val result: PageResult<MediaItem> = if (selectedGenreId == null) {
                     if (kind == CatalogKind.MOVIES) repo.moviesPage(pageNum) else repo.seriesPage(pageNum)
                 } else {
-                    repo.byGenrePage(selectedGenreId!!, pageNum)
+                    repo.byGenrePage(selectedGenreId!!, pageNum, typeHint)
                 }
                 if (append) {
                     val existingIds = items.map { it.id }.toSet()
@@ -211,10 +212,11 @@ private fun PagedCatalog(
         loadMoreError = null
         try {
             val repo = container.catalogFor(mode)
+            val typeHint = if (kind == CatalogKind.MOVIES) com.delfan.tv.domain.model.MediaType.MOVIE else if (kind == CatalogKind.SERIES) com.delfan.tv.domain.model.MediaType.SERIES else null
             val result: PageResult<MediaItem> = if (selectedGenreId == null) {
                 if (kind == CatalogKind.MOVIES) repo.moviesPage(1) else repo.seriesPage(1)
             } else {
-                repo.byGenrePage(selectedGenreId!!, 1)
+                repo.byGenrePage(selectedGenreId!!, 1, typeHint)
             }
             items = result.items
             hasMore = result.hasMore && result.items.isNotEmpty()
@@ -296,13 +298,13 @@ private fun CatalogContent(
     CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 132.dp),
+        columns = GridCells.Adaptive(minSize = 104.dp),
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background),
         contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScreenHeading(

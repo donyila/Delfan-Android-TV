@@ -70,13 +70,16 @@ import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toPersianDigits
 import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.BackdropArt
+import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
 import com.delfan.tv.ui.components.CastCard
+import com.delfan.tv.ui.components.CastMemberCard
 import com.delfan.tv.ui.components.CircleActionButton
 import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.LoadingPane
@@ -96,6 +99,7 @@ private data class DetailPayload(
     val item: MediaItem,
     val genreTitles: Map<String, String>,
     val related: List<MediaItem>,
+    val castMembers: List<com.delfan.tv.domain.model.CastMember> = emptyList(),
 )
 
 @Composable
@@ -105,6 +109,7 @@ fun DetailsScreen(
     onBack: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
+    onOpenCast: (String) -> Unit = {},
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
@@ -114,7 +119,8 @@ fun DetailsScreen(
         val item = repo.item(mediaId) ?: error("این عنوان در سرور پیدا نشد.")
         val genres = runCatching { repo.genres().associate { it.id to it.title } }.getOrDefault(emptyMap())
         val related = runCatching { repo.related(mediaId) }.getOrDefault(emptyList())
-        DetailPayload(item, genres, related)
+        val castMembers = runCatching { repo.titleCast(mediaId) }.getOrDefault(emptyList())
+        DetailPayload(item, genres, related, castMembers)
     }
     when (state) {
         is RemoteUiState.Loading -> LoadingPane(mode)
@@ -135,6 +141,7 @@ fun DetailsScreen(
             onBack = onBack,
             onPlay = onPlay,
             onOpenItem = onOpenItem,
+            onOpenCast = onOpenCast,
             onPlayTrailer = onPlayTrailer,
         )
     }
@@ -148,6 +155,7 @@ private fun DetailContent(
     onBack: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
+    onOpenCast: (String) -> Unit = {},
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
 ) {
     val baseItem = payload.item
@@ -205,6 +213,7 @@ private fun DetailContent(
     val actors = remember(item.cast, item.tvdbActors) {
         (item.cast + item.tvdbActors).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
+    val castMembers = payload.castMembers
     val countries = remember(item.countries, item.tvdbCountries) {
         (item.countries + item.tvdbCountries).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
@@ -326,7 +335,7 @@ private fun DetailContent(
                 }
             }
 
-            if (actors.isNotEmpty()) {
+            if (castMembers.isNotEmpty() || actors.isNotEmpty()) {
                 item(key = "cast") {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
                         Text(
@@ -339,8 +348,21 @@ private fun DetailContent(
                             contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(actors, key = { it }) { name ->
-                                CastCard(name = name)
+                            if (castMembers.isNotEmpty()) {
+                                items(castMembers, key = { it.id + it.name }) { cm ->
+                                    CastMemberCard(
+                                        name = cm.name,
+                                        role = cm.role,
+                                        imageUrl = cm.imageUrl,
+                                        onClick = {
+                                            if (cm.id.isNotBlank()) onOpenCast(cm.id)
+                                        },
+                                    )
+                                }
+                            } else {
+                                items(actors, key = { it }) { name ->
+                                    CastCard(name = name)
+                                }
                             }
                         }
                     }
@@ -475,7 +497,7 @@ private fun DetailsHero(
                         onError = { error -> tvdb?.recordImageLoad(false, error.result.throwable) },
                         loading = {
                             Text(
-                                text = item.title,
+                                text = item.displayTitle(LocalShowEnglishTitles.current),
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = Color.White,
                                 maxLines = 2,
@@ -484,7 +506,7 @@ private fun DetailsHero(
                         },
                         error = {
                             Text(
-                                text = item.title,
+                                text = item.displayTitle(LocalShowEnglishTitles.current),
                                 style = MaterialTheme.typography.headlineLarge,
                                 color = Color.White,
                                 maxLines = 2,
@@ -495,7 +517,7 @@ private fun DetailsHero(
                     )
                 } else {
                     Text(
-                        text = item.title,
+                        text = item.displayTitle(LocalShowEnglishTitles.current),
                         style = MaterialTheme.typography.headlineLarge,
                         color = Color.White,
                         maxLines = 2,

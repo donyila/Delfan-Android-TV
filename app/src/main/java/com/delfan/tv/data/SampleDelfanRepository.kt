@@ -5,6 +5,7 @@ import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
+import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.NewsItem
 import com.delfan.tv.domain.model.PageResult
 import com.delfan.tv.domain.repository.DelfanRepository
@@ -43,8 +44,14 @@ class SampleDelfanRepository : DelfanRepository {
     override suspend fun seriesPage(page: Int): PageResult<MediaItem> =
         PageResult(SampleData.series, page, false)
 
-    override suspend fun byGenrePage(genreId: String, page: Int): PageResult<MediaItem> =
-        PageResult(everything.filter { genreId in it.genres }, page, false)
+    override suspend fun collectionsPage(page: Int): PageResult<Collection> =
+        PageResult(collections(), page, false)
+
+    override suspend fun byGenrePage(genreId: String, page: Int, typeHint: MediaType?): PageResult<MediaItem> {
+        val filtered = everything.filter { genreId in it.genres }
+        val typed = if (typeHint != null) filtered.filter { it.type == typeHint } else filtered
+        return PageResult(typed, page, false)
+    }
 
     override suspend fun searchPage(query: String, page: Int): PageResult<MediaItem> {
         val q = normalize(query)
