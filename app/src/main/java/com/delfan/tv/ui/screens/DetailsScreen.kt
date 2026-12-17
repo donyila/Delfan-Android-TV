@@ -228,6 +228,7 @@ private fun DetailContent(
     LaunchedEffect(item.id) {
         delay(200)
         runCatching { playFocus.requestFocus() }
+        container.settings.recordLastViewed(item.id, item.title, item.type, item.posterUrl)
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -376,6 +377,7 @@ private fun DetailContent(
                         items = related,
                         onItemClick = onOpenItem,
                         startPadding = 56,
+                        cardWidth = 120.dp,
                         showTitle = false,
                     )
                 }

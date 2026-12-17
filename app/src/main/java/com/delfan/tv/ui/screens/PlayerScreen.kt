@@ -40,7 +40,10 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,6 +89,9 @@ fun PlayerScreen(
     }
     var currentEpisodeId by remember { mutableStateOf(episodeId) }
     val media = (mediaState as? RemoteUiState.Success)?.data
+    LaunchedEffect(media?.id) {
+        if (trailer == null) media?.let { container.settings.recordLastViewed(it.id, it.title, it.type, it.posterUrl) }
+    }
     val episode = remember(media, currentEpisodeId) {
         media?.seasons?.flatMap { it.episodes }?.firstOrNull { it.id == currentEpisodeId }
     }
@@ -435,48 +441,52 @@ fun PlayerScreen(
                         )
                     }
                     // Focusable seek bar: D-pad left/right seeks by 10s.
+                    // The bar is forced LTR so it always fills left-to-right
+                    // regardless of the app's RTL interface language.
                     val fraction = if (durationMs > 0) {
                         (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
                     } else 0f
                     val seekFocus = remember { FocusRequester() }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(16.dp)
-                            .focusRequester(seekFocus)
-                            .focusable()
-                            .onPreviewKeyEvent { ev ->
-                                if (ev.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                                when (ev.nativeKeyEvent.keyCode) {
-                                    KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10_000L); true }
-                                    KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(10_000L); true }
-                                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); true }
-                                    else -> false
-                                }
-                            }
-                            .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
-                    ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(fraction)
+                                .fillMaxWidth()
                                 .height(16.dp)
-                                .background(Color(0xFF4BC6FD), RoundedCornerShape(50)),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = formatMillis(positionMs),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = formatMillis(durationMs),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
+                                .focusRequester(seekFocus)
+                                .focusable()
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                                    when (ev.nativeKeyEvent.keyCode) {
+                                        KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-10_000L); true }
+                                        KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(10_000L); true }
+                                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); true }
+                                        else -> false
+                                    }
+                                }
+                                .background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(50)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(16.dp)
+                                    .background(Color(0xFF4BC6FD), RoundedCornerShape(50)),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = formatMillis(positionMs),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = formatMillis(durationMs),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(alpha = 0.8f),
+                            )
+                        }
                     }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

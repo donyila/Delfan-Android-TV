@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,11 +79,13 @@ import com.delfan.tv.ui.components.ErrorPane
 import com.delfan.tv.ui.components.LoadingPane
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.SectionRow
+import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
@@ -131,25 +136,24 @@ private fun HomeContentPane(
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
 ) {
-    val hero = home.hero.firstOrNull()
-    val enrichedHero by produceState<MediaItem?>(
-        initialValue = hero,
-        key1 = hero?.id,
+    val baseHeroes = remember(home) { home.hero.take(3) }
+    val enrichedHeroes by produceState<List<MediaItem>>(
+        initialValue = baseHeroes,
+        key1 = baseHeroes.map { it.id },
         key2 = mode,
-        key3 = hero?.originalTitle,
     ) {
-        value = hero
-        if (hero != null) {
-            // The home list item only has the Persian title. Load its Delfan
-            // detail first so the original title is available for a safe TVDB match.
-            val detailed = runCatching { container.catalogFor(mode).item(hero.id) }.getOrNull() ?: hero
-            value = runCatching {
-                container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
-            }.getOrDefault(detailed)
+        value = baseHeroes
+        if (baseHeroes.isNotEmpty()) {
+            val repo = container.catalogFor(mode)
+            value = baseHeroes.map { hero ->
+                val detailed = runCatching { repo.item(hero.id) }.getOrNull() ?: hero
+                runCatching {
+                    container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
+                }.getOrDefault(detailed)
+            }
         }
     }
-    val heroItem = enrichedHero ?: hero
-    val heroProgress = heroItem?.let { item -> progress.firstOrNull { it.mediaId == item.id } }
+    val heroItems = if (enrichedHeroes.isNotEmpty()) enrichedHeroes else baseHeroes
     val configuration = LocalConfiguration.current
     val heroHeight = (configuration.screenHeightDp * 0.58f).coerceIn(300f, 720f).dp
     val continueWidth = (configuration.screenWidthDp * 0.23f).coerceIn(200f, 420f).dp
@@ -168,7 +172,7 @@ private fun HomeContentPane(
         val requester = if (!saved.isNullOrBlank()) focusRequests[saved] else null
         runCatching { (requester ?: heroFocus).requestFocus() }
     }
-    DisposableEffect(heroItem?.id) {
+    DisposableEffect(heroItems.map { it.id }) {
         focusRequests["hero"] = heroFocus
         onDispose { if (focusRequests["hero"] === heroFocus) focusRequests.remove("hero") }
     }
@@ -184,26 +188,19 @@ private fun HomeContentPane(
                 .background(DelfanPalette.Background),
             contentPadding = PaddingValues(bottom = 36.dp),
         ) {
-            if (heroItem != null) {
+            if (heroItems.isNotEmpty()) {
                 item(key = "hero") {
-                    HeroBanner(
-                        item = heroItem,
+                    HeroCarousel(
+                        heroes = heroItems,
                         mode = mode,
-                        progress = heroProgress,
+                        progress = progress,
                         heroHeight = heroHeight,
-                        playFocus = heroFocus,
-                        onPlayFocused = { container.homeFocusKey = "hero" },
-                        onPlay = {
-                            val episodeId = if (heroItem.type == MediaType.SERIES) {
-                                heroProgress?.episodeId
-                                    ?: heroItem.seasons.firstOrNull()?.episodes?.firstOrNull()?.id
-                            } else {
-                                heroProgress?.episodeId
-                            }
-                            onPlay(heroItem.id, episodeId)
-                        },
-                        onDetails = { onOpenItem(heroItem) },
-                        onPlayTrailer = { url -> onPlayTrailer(heroItem.id, url) },
+                        container = container,
+                        onOpenItem = onOpenItem,
+                        onPlay = onPlay,
+                        onPlayTrailer = onPlayTrailer,
+                        focusRequests = focusRequests,
+                        heroFocus = heroFocus,
                     )
                 }
             }
@@ -272,7 +269,7 @@ private fun HomeContentPane(
                 )
             }
 
-            if (home.rows.isEmpty() && heroItem == null) {
+            if (home.rows.isEmpty() && heroItems.isEmpty()) {
                 item(key = "empty") {
                     Text(
                         text = "سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند.",
@@ -281,6 +278,72 @@ private fun HomeContentPane(
                         modifier = Modifier.padding(horizontal = 56.dp, vertical = 24.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroCarousel(
+    heroes: List<MediaItem>,
+    mode: DataMode,
+    progress: List<WatchProgress>,
+    heroHeight: androidx.compose.ui.unit.Dp,
+    container: AppContainer,
+    onOpenItem: (MediaItem) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
+    focusRequests: MutableMap<String, FocusRequester>,
+    heroFocus: FocusRequester,
+) {
+    val pagerState = rememberPagerState(pageCount = { heroes.size })
+    val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroHeight),
+        ) { page ->
+            val item = heroes[page]
+            val itemProgress = progress.firstOrNull { it.mediaId == item.id }
+            HeroBanner(
+                item = item,
+                mode = mode,
+                progress = itemProgress,
+                heroHeight = heroHeight,
+                playFocus = if (page == 0) heroFocus else remember { FocusRequester() },
+                onPlayFocused = { container.homeFocusKey = "hero" },
+                onPlay = {
+                    val episodeId = if (item.type == MediaType.SERIES) {
+                        itemProgress?.episodeId ?: item.seasons.firstOrNull()?.episodes?.firstOrNull()?.id
+                    } else {
+                        itemProgress?.episodeId
+                    }
+                    onPlay(item.id, episodeId)
+                },
+                onDetails = { onOpenItem(item) },
+                onPlayTrailer = { url -> onPlayTrailer(item.id, url) },
+            )
+        }
+        // Focusable selector chips so D-pad can move between the three titles.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 56.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            heroes.forEachIndexed { index, item ->
+                val selected = pagerState.currentPage == index
+                TvChip(
+                    text = item.displayTitle(LocalShowEnglishTitles.current).take(28),
+                    selected = selected,
+                    onClick = {
+                        scope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                )
             }
         }
     }

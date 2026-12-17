@@ -148,6 +148,14 @@ data class PageResult<T>(
 )
 
 /** Locally stored playback position (original app kept "آخرین بازدید ها"). */
+data class LastViewedEntry(
+    val mediaId: String,
+    val title: String,
+    val type: MediaType? = null,
+    val posterUrl: String? = null,
+    val visitedAt: Long = System.currentTimeMillis(),
+)
+
 data class WatchProgress(
     val mediaId: String,
     val episodeId: String? = null,

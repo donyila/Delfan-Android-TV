@@ -53,6 +53,7 @@ interface SettingsRepository {
     val likedIds: StateFlow<Set<String>>
     val dislikedIds: StateFlow<Set<String>>
     val watchProgress: StateFlow<List<com.delfan.tv.domain.model.WatchProgress>>
+    val lastViewed: StateFlow<List<com.delfan.tv.domain.model.LastViewedEntry>>
     val searchHistory: StateFlow<List<String>>
     val dataMode: StateFlow<DataMode>
     /** Explicit acknowledgement required before credentials/tokens go over HTTP. */
@@ -68,6 +69,8 @@ interface SettingsRepository {
     fun saveProgress(progress: com.delfan.tv.domain.model.WatchProgress)
     fun removeProgress(mediaId: String, episodeId: String?)
     fun clearProgress()
+    fun recordLastViewed(mediaId: String, title: String? = null, type: com.delfan.tv.domain.model.MediaType? = null, posterUrl: String? = null)
+    fun clearLastViewed()
     fun clearFavorites()
     fun addSearchQuery(query: String)
     fun clearSearchHistory()

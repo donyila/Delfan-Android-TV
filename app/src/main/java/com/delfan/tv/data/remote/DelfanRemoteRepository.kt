@@ -203,7 +203,7 @@ class DelfanRemoteRepository(
             ),
             page = page,
         )
-        val rawItems = DtoParser.mediaList(obj.array("all"))
+        val rawItems = DtoParser.mediaList(obj.array("all"), typeHint)
         val items = if (typeHint != null) rawItems.filter { it.type == typeHint } else rawItems
         val isEndRaw = obj.optString("is_end").trim()
         val isEnd = isEndRaw.equals("1", ignoreCase = true) ||

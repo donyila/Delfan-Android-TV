@@ -298,7 +298,7 @@ private fun CatalogContent(
     CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(minSize = 104.dp),
+        columns = GridCells.Adaptive(minSize = 88.dp),
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background),

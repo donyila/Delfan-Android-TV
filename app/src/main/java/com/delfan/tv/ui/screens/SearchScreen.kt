@@ -133,7 +133,7 @@ fun SearchScreen(
                 results.isNotEmpty() -> {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalBringIntoViewSpec) {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 118.dp),
+                        columns = GridCells.Adaptive(minSize = 96.dp),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),

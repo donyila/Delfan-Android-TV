@@ -2,12 +2,16 @@ package com.delfan.tv.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -15,9 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
 import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.domain.model.LastViewedEntry
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.repository.DataMode
-import com.delfan.tv.ui.components.ContinueWatchingCard
+import com.delfan.tv.ui.components.PosterCard
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.loadState
@@ -31,44 +36,65 @@ fun LastViewedScreen(
 ) {
     val settings = container.settings
     val mode by settings.dataMode.collectAsStateWithLifecycle()
-    val progress by settings.watchProgress.collectAsStateWithLifecycle()
-    val progressIds = progress.map { it.mediaId + ":" + (it.episodeId ?: "") }
-    val progressState = loadState("last-viewed-items-$mode-$progressIds", mode, 0) {
+    val entries by settings.lastViewed.collectAsStateWithLifecycle()
+    val entryIds = entries.map { it.mediaId }
+
+    val itemsState = loadState("last-viewed-resolve-$mode-${entryIds.joinToString(",")}", mode, 0) {
         val repo = container.catalogFor(mode)
-        progress.associate { p -> p.mediaId to runCatching { repo.item(p.mediaId) }.getOrNull() }
+        entries.associate { e ->
+            e.mediaId to (runCatching { repo.item(e.mediaId) }.getOrNull()
+                ?: MediaItem(
+                    id = e.mediaId,
+                    title = e.title,
+                    type = e.type ?: com.delfan.tv.domain.model.MediaType.MOVIE,
+                    year = 0,
+                    posterUrl = e.posterUrl,
+                    artworkUrl = e.posterUrl,
+                    delfanPosterUrl = e.posterUrl,
+                    delfanArtworkUrl = e.posterUrl,
+                ))
+        }
     }
-    val progressItems: Map<String, MediaItem?> =
-        (progressState as? RemoteUiState.Success)?.data.orEmpty()
+    val resolved: Map<String, MediaItem> =
+        (itemsState as? RemoteUiState.Success)?.data.orEmpty()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
             .padding(horizontal = 40.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenHeading(
             title = "آخرین بازدیدها",
-            subtitle = "${progress.size.toPersianDigits()} عنوان",
+            subtitle = "${entries.size.toPersianDigits()} عنوان",
         )
-        if (progress.isEmpty()) {
-            androidx.compose.material3.Text(
-                text = "هنوز عنوانی مشاهده نکرده‌اید. پس از پخش هر عنوان، اینجا نمایش داده می‌شود.",
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+        if (entries.isEmpty()) {
+            Text(
+                text = "هنوز عنوانی مشاهده نکرده‌اید. پس از باز کردن یا پخش هر عنوان، اینجا نمایش داده می‌شود.",
+                style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )
         } else {
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 88.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                items(progress, key = { it.mediaId + (it.episodeId ?: "") }) { p ->
-                    ContinueWatchingCard(
-                        progress = p,
-                        item = progressItems[p.mediaId],
-                        onClick = { onPlay(p.mediaId, p.episodeId) },
-                        widthDp = 420.dp,
-                        resolveItem = { id -> runCatching { container.catalogFor(mode).item(id) }.getOrNull() },
+                items(entries, key = { it.mediaId }) { entry ->
+                    val item = resolved[entry.mediaId]
+                        ?: MediaItem(
+                            id = entry.mediaId,
+                            title = entry.title,
+                            type = entry.type ?: com.delfan.tv.domain.model.MediaType.MOVIE,
+                            year = 0,
+                            posterUrl = entry.posterUrl,
+                        )
+                    PosterCard(
+                        item = item,
+                        onClick = { onOpenItem(item) },
+                        width = null,
                     )
                 }
             }

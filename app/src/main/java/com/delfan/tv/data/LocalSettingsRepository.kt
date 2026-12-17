@@ -2,6 +2,8 @@ package com.delfan.tv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.delfan.tv.domain.model.LastViewedEntry
+import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
@@ -34,6 +36,9 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
 
     private val _watchProgress = MutableStateFlow(loadProgress())
     override val watchProgress: StateFlow<List<WatchProgress>> = _watchProgress.asStateFlow()
+
+    private val _lastViewed = MutableStateFlow(loadLastViewed())
+    override val lastViewed: StateFlow<List<LastViewedEntry>> = _lastViewed.asStateFlow()
 
     private val _searchHistory = MutableStateFlow(
         prefs.getString(KEY_SEARCHES, "").orEmpty().split('\n').filter { it.isNotBlank() }
@@ -105,6 +110,27 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         persistProgress(emptyList())
     }
 
+    override fun recordLastViewed(mediaId: String, title: String?, type: MediaType?, posterUrl: String?) {
+        if (mediaId.isBlank()) return
+        val current = _lastViewed.value
+        val updatedEntry = LastViewedEntry(
+            mediaId = mediaId,
+            title = title?.takeIf { it.isNotBlank() } ?: current.firstOrNull { it.mediaId == mediaId }?.title ?: mediaId,
+            type = type ?: current.firstOrNull { it.mediaId == mediaId }?.type,
+            posterUrl = posterUrl ?: current.firstOrNull { it.mediaId == mediaId }?.posterUrl,
+            visitedAt = System.currentTimeMillis(),
+        )
+        val updated = listOf(updatedEntry) + current.filterNot { it.mediaId == mediaId }
+        val trimmed = updated.take(40)
+        _lastViewed.value = trimmed
+        persistLastViewed(trimmed)
+    }
+
+    override fun clearLastViewed() {
+        _lastViewed.value = emptyList()
+        persistLastViewed(emptyList())
+    }
+
     override fun clearFavorites() {
         _favorites.value = emptySet()
         prefs.edit().putStringSet(KEY_FAVORITES, emptySet()).apply()
@@ -174,6 +200,38 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         }.getOrDefault(emptyList())
     }
 
+    private fun persistLastViewed(list: List<LastViewedEntry>) {
+        val array = JSONArray()
+        list.forEach { e ->
+            array.put(
+                JSONObject()
+                    .put("mediaId", e.mediaId)
+                    .put("title", e.title)
+                    .put("type", e.type?.name)
+                    .put("posterUrl", e.posterUrl)
+                    .put("visitedAt", e.visitedAt)
+            )
+        }
+        prefs.edit().putString(KEY_LAST_VIEWED, array.toString()).apply()
+    }
+
+    private fun loadLastViewed(): List<LastViewedEntry> {
+        val raw = prefs.getString(KEY_LAST_VIEWED, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                LastViewedEntry(
+                    mediaId = o.getString("mediaId"),
+                    title = o.optString("title").ifBlank { o.getString("mediaId") },
+                    type = o.optString("type").takeIf { it.isNotBlank() }?.let { runCatching { MediaType.valueOf(it) }.getOrNull() },
+                    posterUrl = if (o.isNull("posterUrl")) null else o.optString("posterUrl").takeIf { it.isNotBlank() },
+                    visitedAt = o.optLong("visitedAt", System.currentTimeMillis()),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
     private companion object {
         const val KEY_SUBTITLE = "subtitle_scale"
         const val KEY_AUTOPLAY = "auto_play_next"
@@ -185,5 +243,6 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_DATA_MODE = "data_mode"
         const val KEY_INSECURE_LOGIN = "insecure_login_allowed"
         const val KEY_ENGLISH_TITLES = "show_english_titles"
+        const val KEY_LAST_VIEWED = "last_viewed"
     }
 }
