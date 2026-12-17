@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,6 +103,10 @@ fun PosterArt(
         ArtworkSelection.distinctUrls(*urls.toTypedArray())
     }
     var attempt by remember(item, candidates) { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        attempt = 0
+        onDispose { }
+    }
     val currentUrl = candidates.getOrNull(attempt)
 
     Box(
@@ -191,6 +196,10 @@ fun BackdropArt(
         ArtworkSelection.distinctUrls(*urls.toTypedArray())
     }
     var attempt by remember(item, candidates) { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        attempt = 0
+        onDispose { }
+    }
     val currentUrl = candidates.getOrNull(attempt)
     val colors = PosterPalettes.colorFor((item?.accentIndex ?: 0) + 2)
     Box(
