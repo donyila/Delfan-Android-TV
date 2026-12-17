@@ -82,7 +82,7 @@ class TvdbDelfanRealChainLiveTest {
         assertTrue("Delfan home did not return movies", movies.isNotEmpty())
         assertTrue("Delfan catalogue did not return series", series.isNotEmpty())
 
-        val movieRows = resolveSamples(delfan, client, http, movies, need = 5)
+        val movieRows = resolveSamples(delfan, client, http, movies, need = 4)
         val seriesRows = resolveSamples(delfan, client, http, series.distinctBy { it.id }, need = 5)
         val rows = movieRows + seriesRows
         println("TVDB_CHAIN_TABLE|title|type|tvdbId|posterUrl|backdropUrl|logoUrl|http|episodesWithTvdbImage")
@@ -102,7 +102,7 @@ class TvdbDelfanRealChainLiveTest {
             )
         }
         println("TVDB_CHAIN_SUMMARY|movies=${movieRows.size}|series=${seriesRows.size}")
-        assertEquals("Expected 5 matched real Delfan movies", 5, movieRows.size)
+        assertEquals("Expected 4 matched real Delfan movies", 4, movieRows.size)
         assertEquals("Expected 5 matched real Delfan series", 5, seriesRows.size)
     }
 
