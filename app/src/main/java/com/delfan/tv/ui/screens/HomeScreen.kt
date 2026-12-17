@@ -209,6 +209,7 @@ internal fun HomeContentPane(
                             // Focus bring-into-view aligns the focused button to the top edge,
                             // which hides the upper Hero artwork. Always return to the top of
                             // Home when focus enters Hero so the complete Hero stays visible.
+                            onFocusKeyChange("hero")
                             scope.launch { listState.scrollToItem(0) }
                         },
                         onPlayFocused = { onFocusKeyChange("hero") },

@@ -1,6 +1,13 @@
 package com.delfan.tv.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,6 +16,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
@@ -21,6 +30,10 @@ import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.screens.HomeContentPane
 import com.delfan.tv.ui.theme.DelfanTheme
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.delfan.tv.ui.components.TvButton
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -130,6 +143,62 @@ class HomeHeroUiTest {
                 bounds.bottom - bounds.top >= (initial.bottom - initial.top) - 2.dp,
             )
         }
+    }
+
+
+    @Test
+    fun heroIsCompleteAfterReturningFromDetails() {
+        rule.setContent {
+            DelfanTheme {
+                val nav = rememberNavController()
+                var focusKey by remember { mutableStateOf<String?>(null) }
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    NavHost(navController = nav, startDestination = "home") {
+                        composable("home") {
+                            HomeContentPane(
+                                home = SampleData.home,
+                                progress = emptyList(),
+                                mode = DataMode.SAMPLE,
+                                initialFocusKey = focusKey,
+                                onFocusKeyChange = { focusKey = it },
+                                onOpenItem = { nav.navigate("details") },
+                            )
+                        }
+                        composable("details") {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                TvButton(text = "بازگشت", onClick = { nav.popBackStack() })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        val initial = rule.onNodeWithTag("home-hero").getBoundsInRoot()
+
+        repeat(6) {
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+        }
+        repeat(7) {
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+            rule.waitForIdle()
+        }
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText("جزئیات بیشتر").onFirst().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("بازگشت").onFirst().performClick()
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+
+        val bounds = rule.onNodeWithTag("home-hero").getBoundsInRoot()
+        assertTrue("Hero top after Details return is ${bounds.top}", bounds.top >= -1.dp)
+        assertTrue(
+            "Hero height after Details return is ${bounds.bottom - bounds.top}, initial=${initial.bottom - initial.top}, top=${bounds.top}, initialTop=${initial.top}",
+            bounds.bottom - bounds.top >= (initial.bottom - initial.top) - 2.dp,
+        )
     }
 
     @Test
