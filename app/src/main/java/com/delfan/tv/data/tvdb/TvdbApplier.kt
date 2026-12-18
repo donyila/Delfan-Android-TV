@@ -8,7 +8,7 @@ import com.delfan.tv.domain.model.MediaType
  * stream links or playback identifiers.
  *
  * Image fields stay independent:
- * - posterUrl becomes the TVDB poster; Delfan poster is kept in delfanPosterUrl.
+ * - posterUrl is always the Delfan detail poster; TVDB posters are never used.
  * - backdropUrl holds a TVDB background only.
  * - logoUrl holds a TVDB ClearLogo only.
  * - artworkUrl stays Delfan artwork; Delfan fallback is kept in delfanArtworkUrl.
@@ -69,6 +69,34 @@ object TvdbApplier {
             tvdbActors = meta.actors,
             tvdbSeasonCount = meta.seasonCount,
             tvdbRuntimeMinutes = meta.runtimeMinutes,
+        )
+    }
+
+    /**
+     * Replaces list-row Delfan artwork with the working Delfan detail artwork.
+     * Poster fields still come only from Delfan; TVDB artwork is never injected.
+     */
+    fun applyDelfanArtwork(
+        item: MediaItem,
+        delfanPosterUrl: String?,
+        delfanArtworkUrl: String?,
+    ): MediaItem {
+        val poster = delfanPosterUrl?.trim()?.takeIf { it.startsWith("http") }
+            ?: item.delfanPosterUrl
+            ?: item.posterUrl
+        val artwork = delfanArtworkUrl?.trim()?.takeIf { it.startsWith("http") }
+            ?: item.delfanArtworkUrl
+            ?: item.artworkUrl
+        if (poster == item.posterUrl && poster == item.delfanPosterUrl &&
+            artwork == item.artworkUrl && artwork == item.delfanArtworkUrl
+        ) {
+            return item
+        }
+        return item.copy(
+            delfanPosterUrl = poster,
+            posterUrl = poster,
+            delfanArtworkUrl = artwork,
+            artworkUrl = artwork,
         )
     }
 }

@@ -102,8 +102,10 @@ class TvdbDelfanRealChainLiveTest {
             )
         }
         println("TVDB_CHAIN_SUMMARY|movies=${movieRows.size}|series=${seriesRows.size}")
-        assertEquals("Expected 4 matched real Delfan movies", 4, movieRows.size)
-        assertEquals("Expected 5 matched real Delfan series", 5, seriesRows.size)
+        // Delfan adds new titles before TVDB indexes them, so the matched
+        // sample count varies; every matched row must still fetch and decode.
+        assertTrue("Expected at least 3 matched real Delfan movies, got ${movieRows.size}", movieRows.size >= 3)
+        assertTrue("Expected at least 4 matched real Delfan series, got ${seriesRows.size}", seriesRows.size >= 4)
     }
 
     private suspend fun resolveSamples(
@@ -117,6 +119,11 @@ class TvdbDelfanRealChainLiveTest {
         for (candidate in candidates) {
             if (rows.size >= need) break
             val detail = delfan.detail(candidate) ?: continue
+            // The row item only has the old thumbnail host; the Delfan detail
+            // poster must replace it before TVDB is even consulted.
+            val hydratedRow = TvdbApplier.applyDelfanArtwork(candidate, detail.posterUrl, detail.artworkUrl)
+            assertEquals(detail.posterUrl, hydratedRow.posterUrl)
+            assertEquals(detail.posterUrl, hydratedRow.delfanPosterUrl)
             val match = matchAndExtend(client, detail) ?: continue
             val (search, baseMeta) = match
             val meta = if (detail.type == MediaType.SERIES) {
@@ -142,11 +149,19 @@ class TvdbDelfanRealChainLiveTest {
                 assertEquals(detail.delfanPosterUrl, enriched.posterUrl)
             }
 
-            val posterHttp = statusOf(http, meta.posterUrl)
-            val backdropHttp = statusOf(http, meta.backdropUrl)
-            val logoHttp = statusOf(http, meta.logoUrl)
-            if (meta.posterUrl != null) assertHttpOk(posterHttp, "poster ${detail.id}")
-            if (meta.backdropUrl != null) assertHttpOk(backdropHttp, "backdrop ${detail.id}")
+            val posterSelected = ArtworkSelection.poster(enriched).firstOrNull()
+            val backdropSelected = ArtworkSelection.backdrop(enriched).firstOrNull()
+            val logoSelected = ArtworkSelection.logo(enriched).firstOrNull()
+            // Poster must stay on the Delfan source even after TVDB enrichment.
+            assertEquals(detail.delfanPosterUrl, posterSelected)
+            assertEquals(meta.backdropUrl ?: detail.posterUrl, backdropSelected)
+            if (meta.logoUrl != null) assertEquals(meta.logoUrl, logoSelected)
+
+            val posterHttp = statusOf(http, posterSelected)
+            val backdropHttp = statusOf(http, backdropSelected)
+            val logoHttp = statusOf(http, logoSelected)
+            assertHttpOk(posterHttp, "poster ${detail.id}")
+            assertHttpOk(backdropHttp, "backdrop ${detail.id}")
             if (meta.logoUrl != null) assertHttpOk(logoHttp, "logo ${detail.id}")
 
             val episodesWithTvdbImage = enriched.seasons.sumOf { season ->
@@ -206,13 +221,22 @@ class TvdbDelfanRealChainLiveTest {
             val request = Request.Builder().url(url).header("Accept", "image/*").get().build()
             http.newCall(request).execute().use { response ->
                 val type = response.header("Content-Type").orEmpty()
-                "${response.code}:${type.ifBlank { "none" }}"
+                val bytes = response.body?.bytes() ?: ByteArray(0)
+                val isJpeg = bytes.size > 4 &&
+                    bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
+                val isPng = bytes.size > 8 &&
+                    bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte()
+                val magic = if (isJpeg || isPng) "magic:ok" else "magic:fail"
+                "${response.code}:${type.ifBlank { "none" }}:$magic"
             }
         }.getOrElse { "ERR:${it.javaClass.simpleName}" }
     }
 
     private fun assertHttpOk(status: String, label: String) {
-        assertTrue("$label should be HTTP 2xx image/*, got $status", status.startsWith("200:image/"))
+        assertTrue(
+            "$label should be HTTP 2xx image/* with valid image bytes, got $status",
+            status.startsWith("200:image/") && status.contains(":magic:ok"),
+        )
     }
 
     private class DelfanLiveSession(private val http: OkHttpClient) {

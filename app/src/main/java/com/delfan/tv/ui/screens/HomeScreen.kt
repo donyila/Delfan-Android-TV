@@ -385,6 +385,9 @@ private fun HeroBanner(
     val tvdb = LocalTvdbRepository.current
     val overview = item.description.ifBlank { item.tvdbOverview.orEmpty() }
     val logoUrl = item.logoUrl?.takeIf { it.startsWith("http") }
+    val logoRequest = remember(context, logoUrl) {
+        ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()
+    }
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
     val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
@@ -469,10 +472,7 @@ private fun HeroBanner(
             ) {
                 if (logoUrl != null) {
                     SubcomposeAsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(logoUrl)
-                            .crossfade(true)
-                            .build(),
+                        model = logoRequest,
                         contentDescription = item.title,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.height(logoHeight).widthIn(max = 460.dp),

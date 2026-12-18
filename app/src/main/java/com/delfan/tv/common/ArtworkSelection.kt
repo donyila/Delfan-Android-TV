@@ -16,10 +16,10 @@ object ArtworkSelection {
 
     fun backdrop(item: MediaItem?): List<String> = distinctUrls(
         item?.backdropUrl,
-        item?.artworkUrl,
-        item?.delfanArtworkUrl,
         item?.posterUrl,
         item?.delfanPosterUrl,
+        item?.artworkUrl,
+        item?.delfanArtworkUrl,
     )
 
     fun logo(item: MediaItem?): List<String> = distinctUrls(item?.logoUrl)
@@ -27,10 +27,10 @@ object ArtworkSelection {
     fun episode(item: MediaItem?, episode: Episode?): List<String> = distinctUrls(
         episode?.thumbnailUrl,
         item?.backdropUrl,
-        item?.artworkUrl,
-        item?.delfanArtworkUrl,
         item?.posterUrl,
         item?.delfanPosterUrl,
+        item?.artworkUrl,
+        item?.delfanArtworkUrl,
     )
 
     fun distinctUrls(vararg values: String?): List<String> = values

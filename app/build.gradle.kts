@@ -36,8 +36,8 @@ android {
         applicationId = "com.delfan.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.2.3"
+        versionCode = 7
+        versionName = "1.2.4"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
         buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))
@@ -116,6 +116,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.14.1")
 

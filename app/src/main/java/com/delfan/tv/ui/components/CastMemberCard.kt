@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,7 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.delfan.tv.ui.theme.DelfanPalette
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 
@@ -35,6 +37,11 @@ fun CastMemberCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val tvdb = LocalTvdbRepository.current
+    val request = remember(context, imageUrl) {
+        ImageRequest.Builder(context).data(imageUrl).crossfade(true).build()
+    }
     TvFocusable(
         onClick = onClick,
         modifier = modifier.width(116.dp),
@@ -59,18 +66,19 @@ fun CastMemberCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (!imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current).data(imageUrl).crossfade(true).build(),
+                    SubcomposeAsyncImage(
+                        model = request,
                         contentDescription = name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        loading = { CastInitial(name) },
+                        error = { CastInitial(name) },
+                        success = { SubcomposeAsyncImageContent() },
+                        onSuccess = { tvdb?.recordImageLoad(true) },
+                        onError = { error -> tvdb?.recordImageLoad(false, error.result.throwable) },
                     )
                 } else {
-                    Text(
-                        text = name.trim().take(1),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                    )
+                    CastInitial(name)
                 }
             }
             Text(
@@ -93,4 +101,13 @@ fun CastMemberCard(
             }
         }
     }
+}
+
+@Composable
+private fun CastInitial(name: String) {
+    Text(
+        text = name.trim().take(1),
+        style = MaterialTheme.typography.titleLarge,
+        color = Color.White,
+    )
 }

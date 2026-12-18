@@ -35,12 +35,12 @@ class ArtworkSelectionTest {
     }
 
     @Test
-    fun backdropPriorityIsTvdbBackdropThenDelfanArtworkThenDelfanPoster() {
+    fun backdropPriorityIsTvdbBackdropThenDelfanPosterThenDelfanArtwork() {
         assertEquals(
             listOf(
                 "https://tvdb/bg.jpg",
-                "http://delfan/art.jpg",
                 "http://delfan/poster.jpg",
+                "http://delfan/art.jpg",
             ),
             ArtworkSelection.backdrop(enriched),
         )
@@ -58,6 +58,10 @@ class ArtworkSelectionTest {
         )
         assertEquals("https://tvdb/ep1.jpg", ArtworkSelection.episode(enriched, episode).first())
         assertEquals("https://tvdb/bg.jpg", ArtworkSelection.episode(enriched, null).first())
+        assertEquals(
+            listOf("https://tvdb/bg.jpg", "http://delfan/poster.jpg", "http://delfan/art.jpg"),
+            ArtworkSelection.episode(enriched, null),
+        )
     }
 
     @Test

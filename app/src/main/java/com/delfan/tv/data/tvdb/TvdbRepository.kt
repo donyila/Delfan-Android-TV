@@ -47,6 +47,8 @@ class TvdbRepository(
         val key: String,
         val fetchedAt: Long,
         val meta: TvdbMediaMetadata?,
+        val delfanPosterUrl: String? = null,
+        val delfanArtworkUrl: String? = null,
         val score: Double? = null,
         val reason: String? = null,
         val query: String? = null,
@@ -111,7 +113,8 @@ class TvdbRepository(
         includeEpisodes: Boolean = false,
         priority: TvdbPriority = TvdbPriority.NORMAL,
     ): MediaItem {
-        if (item.isSample || !enabled) return item
+        if (item.isSample) return item
+        if (!enabled && detailProvider == null) return item
         // Priority is advisory: high-priority callers are launched before
         // prefetch callers by the UI, and the gate bounds network concurrency.
         val key = cacheKey(item)
@@ -121,14 +124,23 @@ class TvdbRepository(
                 val withEpisodes = ensureEpisodes(item, key, entry, priority)
                 if (withEpisodes != null) entry = withEpisodes
             }
-            val meta = entry?.meta ?: return@withContext item
-            TvdbApplier.apply(item, meta)
+            val meta = entry?.meta
+            val applied = if (meta != null) TvdbApplier.apply(item, meta) else item
+            // Delfan list rows only carry the old thumbnail host. The detail
+            // endpoint returns the working Delfan poster; apply it even when
+            // TVDB has no match so posters never depend on a dead CDN.
+            TvdbApplier.applyDelfanArtwork(
+                applied,
+                entry?.delfanPosterUrl,
+                entry?.delfanArtworkUrl,
+            )
         }
     }
 
     /** Starts a low-priority background lookup for an off-screen item. */
     fun prefetch(item: MediaItem) {
-        if (item.isSample || !enabled) return
+        if (item.isSample) return
+        if (!enabled && detailProvider == null) return
         scope.launch {
             runCatching { enrich(item, includeEpisodes = false, priority = TvdbPriority.LOW) }
         }
@@ -224,10 +236,20 @@ class TvdbRepository(
         )
         val outcome = runCatching { findMatch(searchItem) }.getOrNull()
         val now = System.currentTimeMillis()
+        val delfanPoster = base.delfanPosterUrl?.takeIf { it.startsWith("http") }
+            ?: base.posterUrl?.takeIf { it.startsWith("http") }
+            ?: item.delfanPosterUrl?.takeIf { it.startsWith("http") }
+            ?: item.posterUrl?.takeIf { it.startsWith("http") }
+        val delfanArtwork = base.delfanArtworkUrl?.takeIf { it.startsWith("http") }
+            ?: base.artworkUrl?.takeIf { it.startsWith("http") }
+            ?: item.delfanArtworkUrl?.takeIf { it.startsWith("http") }
+            ?: item.artworkUrl?.takeIf { it.startsWith("http") }
         val entry = CacheEntry(
             key = key,
             fetchedAt = now,
             meta = outcome?.meta,
+            delfanPosterUrl = delfanPoster,
+            delfanArtworkUrl = delfanArtwork,
             score = outcome?.score,
             reason = outcome?.reason,
             query = outcome?.query,
@@ -316,6 +338,8 @@ class TvdbRepository(
                 key = key,
                 fetchedAt = fetchedAt,
                 meta = meta,
+                delfanPosterUrl = obj.stringOrNull("delfanPosterUrl"),
+                delfanArtworkUrl = obj.stringOrNull("delfanArtworkUrl"),
                 score = if (obj.has("score")) obj.optDouble("score") else null,
                 reason = obj.stringOrNull("reason"),
                 query = obj.stringOrNull("query"),
@@ -333,6 +357,8 @@ class TvdbRepository(
         put("key", entry.key)
         put("fetchedAt", entry.fetchedAt)
         put("matched", entry.meta != null)
+        entry.delfanPosterUrl?.let { put("delfanPosterUrl", it) }
+        entry.delfanArtworkUrl?.let { put("delfanArtworkUrl", it) }
         entry.score?.let { put("score", it) }
         entry.reason?.let { put("reason", it) }
         entry.query?.let { put("query", it) }
@@ -434,8 +460,8 @@ class TvdbRepository(
         value.orEmpty().replace('\n', ' ').replace('\r', ' ').take(80)
 
     private companion object {
-        // New file name invalidates old v1.1 cache entries that stored wrong art priority/types.
-        const val PREFS_NAME = "delfan_tvdb_cache_v2"
+        // New file name invalidates old cache entries that lacked hydrated Delfan artwork.
+        const val PREFS_NAME = "delfan_tvdb_cache_v3"
         const val CACHE_PREFIX = "entry_"
         const val POSITIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000

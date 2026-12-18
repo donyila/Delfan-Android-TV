@@ -86,23 +86,23 @@ jobs:
           TVDB_LIVE_TEST: '1'
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.2.3 artifact
+      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.2.4 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
           mkdir -p release
-          cp "$APK" release/Delfan-Android-TV-v1.2.3.apk
-          sha256sum release/Delfan-Android-TV-v1.2.3.apk | tee release/Delfan-Android-TV-v1.2.3.apk.sha256
+          cp "$APK" release/Delfan-Android-TV-v1.2.4.apk
+          sha256sum release/Delfan-Android-TV-v1.2.4.apk | tee release/Delfan-Android-TV-v1.2.4.apk.sha256
 
-      - name: Upload Delfan Android TV v1.2.3 APK
+      - name: Upload Delfan Android TV v1.2.4 APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.2.3-apk
+          name: delfan-tv-v1.2.4-apk
           path: |
-            release/Delfan-Android-TV-v1.2.3.apk
-            release/Delfan-Android-TV-v1.2.3.apk.sha256
+            release/Delfan-Android-TV-v1.2.4.apk
+            release/Delfan-Android-TV-v1.2.4.apk.sha256
           if-no-files-found: error
 
   build-release:

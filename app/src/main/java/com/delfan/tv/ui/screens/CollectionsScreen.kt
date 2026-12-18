@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -205,6 +206,10 @@ private fun CollectionCard(
     gradient: List<Color>,
     onClick: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val request = remember(context, collection.posterUrl) {
+        ImageRequest.Builder(context).data(collection.posterUrl).crossfade(true).build()
+    }
     TvFocusable(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -223,10 +228,7 @@ private fun CollectionCard(
         ) {
             if (collection.posterUrl != null) {
                 AsyncImage(
-                    model = ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-                        .data(collection.posterUrl)
-                        .crossfade(true)
-                        .build(),
+                    model = request,
                     contentDescription = collection.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(160.dp),

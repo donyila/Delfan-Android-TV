@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +109,12 @@ fun PosterArt(
         onDispose { }
     }
     val currentUrl = candidates.getOrNull(attempt)
+    val request = remember(context, currentUrl) {
+        ImageRequest.Builder(context)
+            .data(currentUrl)
+            .crossfade(true)
+            .build()
+    }
 
     Box(
         modifier = modifier
@@ -138,10 +145,7 @@ fun PosterArt(
         }
         if (currentUrl != null) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(currentUrl)
-                    .crossfade(true)
-                    .build(),
+                model = request,
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -201,9 +205,17 @@ fun BackdropArt(
         onDispose { }
     }
     val currentUrl = candidates.getOrNull(attempt)
+    val request = remember(context, currentUrl) {
+        ImageRequest.Builder(context)
+            .data(currentUrl)
+            .crossfade(true)
+            .build()
+    }
     val colors = PosterPalettes.colorFor((item?.accentIndex ?: 0) + 2)
     Box(
-        modifier = modifier.background(Brush.linearGradient(colors.map { it.copy(alpha = 0.55f) })),
+        modifier = modifier
+            .background(Brush.linearGradient(colors.map { it.copy(alpha = 0.55f) }))
+            .testTag("backdrop-art"),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
@@ -214,10 +226,7 @@ fun BackdropArt(
         }
         if (currentUrl != null) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(currentUrl)
-                    .crossfade(true)
-                    .build(),
+                model = request,
                 contentDescription = displayTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

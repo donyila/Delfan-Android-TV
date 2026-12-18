@@ -107,4 +107,33 @@ class TvdbApplierTest {
         assertNull(result.logoUrl)
         assertEquals("555", result.tvdbId)
     }
+
+    @Test
+    fun delfanDetailArtworkReplacesDeadListHostAndKeepsPosterSourceDelfan() {
+        val listItem = delfanItem().copy(
+            posterUrl = "http://vd1.dead.example/thumb.jpg",
+            delfanPosterUrl = "http://vd1.dead.example/thumb.jpg",
+            artworkUrl = "http://vd1.dead.example/thumb.jpg",
+            delfanArtworkUrl = "http://vd1.dead.example/thumb.jpg",
+        )
+        val hydrated = TvdbApplier.applyDelfanArtwork(
+            item = listItem,
+            delfanPosterUrl = "http://rubifa.example/poster.jpg",
+            delfanArtworkUrl = "http://rubifa.example/poster.jpg",
+        )
+
+        assertEquals("http://rubifa.example/poster.jpg", hydrated.posterUrl)
+        assertEquals("http://rubifa.example/poster.jpg", hydrated.delfanPosterUrl)
+        assertEquals("http://rubifa.example/poster.jpg", hydrated.artworkUrl)
+        assertEquals("http://rubifa.example/poster.jpg", hydrated.delfanArtworkUrl)
+        assertNull(hydrated.backdropUrl)
+        assertNull(hydrated.logoUrl)
+
+        // TVDB enrichment must not overwrite the Delfan poster with a TVDB poster.
+        val enriched = TvdbApplier.apply(hydrated, meta())
+        assertEquals("http://rubifa.example/poster.jpg", enriched.posterUrl)
+        assertEquals("http://rubifa.example/poster.jpg", enriched.delfanPosterUrl)
+        assertEquals("https://tvdb.example/bg.jpg", enriched.backdropUrl)
+        assertEquals("https://tvdb.example/logo.png", enriched.logoUrl)
+    }
 }

@@ -19,6 +19,8 @@ import com.delfan.tv.domain.repository.StreamResolver
 import com.delfan.tv.player.DemoStreamResolver
 import coil.Coil
 import coil.ImageLoader
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,9 +88,20 @@ class DelfanTvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Dedicated image HTTP client: follows redirects, uses system TLS trust,
+        // and keeps connect/read timeouts short so a dead image host fails over
+        // to the next Delfan/TVDB candidate quickly.
+        val imageHttp = OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
         // Count image fetch/decode outcomes for TVDB diagnostics without logging URLs.
         Coil.setImageLoader(
             ImageLoader.Builder(this)
+                .okHttpClient(imageHttp)
                 .eventListener(container.tvdb.coilEventListener)
                 .build()
         )
