@@ -3,6 +3,7 @@ package com.delfan.tv.data.tvdb
 import android.content.Context
 import android.content.SharedPreferences
 import com.delfan.tv.BuildConfig
+import com.delfan.tv.domain.model.CastMember
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import coil.EventListener
@@ -42,6 +43,7 @@ class TvdbRepository(
     apiKey: String = BuildConfig.TVDB_API_KEY,
     pin: String = BuildConfig.TVDB_PIN,
     private val detailProvider: (suspend (String) -> MediaItem?)? = null,
+    baseUrl: String = DEFAULT_TVDB_BASE_URL,
 ) {
     private data class CacheEntry(
         val key: String,
@@ -79,6 +81,7 @@ class TvdbRepository(
         http = http,
         apiKey = apiKey,
         pin = pin,
+        baseUrl = baseUrl,
         listener = object : TvdbClientListener {
             override fun onAuthResult(success: Boolean, error: String?) =
                 diagnosticsTracker.recordAuth(success, error)
@@ -377,6 +380,16 @@ class TvdbRepository(
         put("genres", JSONArray(meta.genres))
         put("countries", JSONArray(meta.countries))
         put("actors", JSONArray(meta.actors))
+        put("castMembers", JSONArray().apply {
+            meta.castMembers.forEach { cast ->
+                put(JSONObject().apply {
+                    put("id", cast.id)
+                    put("name", cast.name)
+                    put("role", cast.role)
+                    put("imageUrl", cast.imageUrl ?: JSONObject.NULL)
+                })
+            }
+        })
         put("contentRating", meta.contentRating ?: JSONObject.NULL)
         put("runtimeMinutes", meta.runtimeMinutes ?: JSONObject.NULL)
         put("seasonCount", meta.seasonCount ?: JSONObject.NULL)
@@ -414,6 +427,20 @@ class TvdbRepository(
                 )
             }
         }
+        val castMembers = ArrayList<CastMember>()
+        obj.optJSONArray("castMembers")?.let { array ->
+            for (i in 0 until array.length()) {
+                val row = array.optJSONObject(i) ?: continue
+                val name = row.optString("name").trim()
+                if (name.isBlank()) continue
+                castMembers += CastMember(
+                    id = row.optString("id").trim(),
+                    name = name,
+                    role = row.optString("role").trim(),
+                    imageUrl = row.stringOrNull("imageUrl"),
+                )
+            }
+        }
         val seasonPosters = LinkedHashMap<Int, String>()
         obj.optJSONObject("seasonPosters")?.let { posters ->
             posters.keys().forEach { key ->
@@ -434,6 +461,7 @@ class TvdbRepository(
             genres = obj.optJSONArray("genres").strings(),
             countries = obj.optJSONArray("countries").strings(),
             actors = obj.optJSONArray("actors").strings(),
+            castMembers = castMembers,
             contentRating = obj.stringOrNull("contentRating"),
             runtimeMinutes = obj.optInt("runtimeMinutes").takeIf { it > 0 && !obj.isNull("runtimeMinutes") },
             seasonCount = obj.optInt("seasonCount").takeIf { it > 0 && !obj.isNull("seasonCount") },
@@ -460,8 +488,9 @@ class TvdbRepository(
         value.orEmpty().replace('\n', ' ').replace('\r', ' ').take(80)
 
     private companion object {
-        // New file name invalidates old cache entries that lacked hydrated Delfan artwork.
-        const val PREFS_NAME = "delfan_tvdb_cache_v3"
+        const val DEFAULT_TVDB_BASE_URL = "https://api4.thetvdb.com/v4"
+        // New file name invalidates old cache entries that lacked TVDB cast images.
+        const val PREFS_NAME = "delfan_tvdb_cache_v4"
         const val CACHE_PREFIX = "entry_"
         const val POSITIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000

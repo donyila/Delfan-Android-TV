@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +73,7 @@ import com.delfan.tv.AppContainer
 import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
+import com.delfan.tv.common.formatPlaybackProgress
 import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Episode
@@ -80,6 +84,7 @@ import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.player.PlaybackProgress
 import com.delfan.tv.ui.components.BackdropArt
 import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
@@ -105,6 +110,13 @@ private data class DetailPayload(
     val genreTitles: Map<String, String>,
     val related: List<MediaItem>,
     val castMembers: List<com.delfan.tv.domain.model.CastMember> = emptyList(),
+)
+
+private data class CastDisplay(
+    val id: String,
+    val name: String,
+    val role: String,
+    val images: List<String>,
 )
 
 @Composable
@@ -186,11 +198,17 @@ private fun DetailContent(
     var selectedSeason by rememberSaveable(item.id) { mutableStateOf(1) }
     var remoteFavoriteOverride by remember(item.id, baseItem.isFavorite) { mutableStateOf<Boolean?>(null) }
 
-    val itemProgress = remember(progressList, item.id) {
-        progressList.filter { it.mediaId == item.id }.maxByOrNull { it.updatedAt }
+    val itemProgress = remember(progressList, item.id, item.type) {
+        PlaybackProgress.latestResumable(
+            list = progressList,
+            mediaId = item.id,
+            isSeries = item.type == MediaType.SERIES,
+        )
     }
     val episodeProgress = remember(progressList, item.id) {
-        progressList.filter { it.mediaId == item.id && it.episodeId != null }.associateBy { it.episodeId }
+        progressList
+            .filter { it.mediaId == item.id && it.episodeId != null && PlaybackProgress.isResumable(it) }
+            .associateBy { it.episodeId }
     }
     val isFavorite = remoteFavoriteOverride ?: if (mode == DataMode.REMOTE) {
         baseItem.isFavorite
@@ -219,6 +237,29 @@ private fun DetailContent(
         (item.cast + item.tvdbActors).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
     val castMembers = payload.castMembers
+    val displayCast = remember(castMembers, item.tvdbCast) {
+        val tvdbByName = item.tvdbCast.associateBy { it.name.trim().lowercase() }
+        if (castMembers.isNotEmpty()) {
+            castMembers.map { member ->
+                val tvdb = tvdbByName[member.name.trim().lowercase()]
+                CastDisplay(
+                    id = member.id,
+                    name = member.name,
+                    role = member.role.ifBlank { tvdb?.role.orEmpty() },
+                    images = ArtworkSelection.distinctUrls(tvdb?.imageUrl, member.imageUrl),
+                )
+            }
+        } else {
+            item.tvdbCast.map { tvdb ->
+                CastDisplay(
+                    id = tvdb.id,
+                    name = tvdb.name,
+                    role = tvdb.role,
+                    images = ArtworkSelection.distinctUrls(tvdb.imageUrl),
+                )
+            }
+        }
+    }
     val countries = remember(item.countries, item.tvdbCountries) {
         (item.countries + item.tvdbCountries).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
@@ -242,13 +283,25 @@ private fun DetailContent(
         runCatching { playFocus.requestFocus() }
     }
 
+    val listState = rememberLazyListState()
+    val showHeroCompletely: () -> Unit = {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            scope.launch { listState.animateScrollToItem(0) }
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(
+        // The Hero/Header is the first item of the single scroll list, so it
+        // moves with the page and is never a fixed or sticky header.
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(DelfanPalette.Background),
+            contentPadding = PaddingValues(bottom = 40.dp),
         ) {
-            DetailsHero(
+            item(key = "hero") {
+                DetailsHero(
                     item = item,
                     overview = overview,
                     progress = itemProgress,
@@ -261,6 +314,7 @@ private fun DetailContent(
                     trailerUrl = trailerUrl,
                     onBack = onBack,
                     onPlay = { onPlay(item.id, playEpisodeId) },
+                    onHeroFocused = showHeroCompletely,
                     onToggleFavorite = {
                         if (mode == DataMode.REMOTE) {
                             val repo = container.catalogFor(DataMode.REMOTE)
@@ -303,12 +357,8 @@ private fun DetailContent(
                     },
                     onPlayTrailer = { url -> onPlayTrailer(item.id, url) },
                 )
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 40.dp),
-            ) {
+            }
+
             if (notice != null) {
                 item(key = "notice") {
                     Text(
@@ -349,7 +399,7 @@ private fun DetailContent(
                 }
             }
 
-            if (castMembers.isNotEmpty() || actors.isNotEmpty()) {
+            if (displayCast.isNotEmpty() || actors.isNotEmpty()) {
                 item(key = "cast") {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
                         Text(
@@ -362,12 +412,13 @@ private fun DetailContent(
                             contentPadding = PaddingValues(horizontal = 56.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (castMembers.isNotEmpty()) {
-                                items(castMembers, key = { it.id + it.name }) { cm ->
+                            if (displayCast.isNotEmpty()) {
+                                items(displayCast, key = { it.id + it.name }) { cm ->
                                     CastMemberCard(
                                         name = cm.name,
                                         role = cm.role,
-                                        imageUrl = cm.imageUrl,
+                                        imageUrl = cm.images.firstOrNull(),
+                                        imageCandidates = cm.images,
                                         onClick = {
                                             onOpenCast(cm.id.ifBlank { cm.name }, cm.name)
                                         },
@@ -396,7 +447,6 @@ private fun DetailContent(
                 }
             }
         }
-        }
     }
 }
 
@@ -414,6 +464,7 @@ private fun DetailsHero(
     trailerUrl: String?,
     onBack: () -> Unit,
     onPlay: () -> Unit,
+    onHeroFocused: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleLike: () -> Unit,
     onToggleDislike: () -> Unit,
@@ -437,7 +488,9 @@ private fun DetailsHero(
         modifier = Modifier
             .fillMaxWidth()
             .height(heroHeight)
-            .background(Color.Black),
+            .background(Color.Black)
+            .testTag("details-hero")
+            .onFocusChanged { state -> if (state.hasFocus) onHeroFocused() },
     ) {
         BackdropArt(item = item, modifier = Modifier.fillMaxSize())
         Box(
@@ -593,11 +646,7 @@ private fun DetailsHero(
                         )
                     }
                     Text(
-                        text = if (progress.fraction >= 0.98f) {
-                            tr("تمام شد")
-                        } else {
-                            trf("{0} تماشا شده", formatWatchTime(progress.positionMs))
-                        },
+                        text = formatPlaybackProgress(progress.positionMs, progress.durationMs),
                         style = MaterialTheme.typography.labelMedium,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -883,15 +932,6 @@ private fun EpisodeRow(
             }
         }
     }
-}
-
-private fun formatWatchTime(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val h = totalSec / 3600L
-    val m = (totalSec % 3600L) / 60L
-    val s = totalSec % 60L
-    val raw = if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-    return raw.toLocalizedDigits()
 }
 
 @Composable

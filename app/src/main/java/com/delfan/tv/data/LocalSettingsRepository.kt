@@ -10,6 +10,7 @@ import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.UiLanguage
+import com.delfan.tv.player.PlaybackProgress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,10 +108,16 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
     }
 
     override fun saveProgress(progress: WatchProgress) {
+        if (progress.durationMs <= 0L) return
+        val clean = PlaybackProgress.normalize(progress)
+        if (!PlaybackProgress.isResumable(clean)) {
+            removeProgress(clean.mediaId, clean.episodeId)
+            return
+        }
         val updated = _watchProgress.value
-            .filterNot { it.mediaId == progress.mediaId && it.episodeId == progress.episodeId } +
-            progress
-        val trimmed = updated.sortedByDescending { it.updatedAt }.take(20)
+            .filterNot { it.mediaId == clean.mediaId && it.episodeId == clean.episodeId } +
+            clean
+        val trimmed = updated.sortedByDescending { it.updatedAt }.take(40)
         _watchProgress.value = trimmed
         persistProgress(trimmed)
     }
@@ -199,24 +206,35 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
                     .put("updatedAt", p.updatedAt)
             )
         }
-        prefs.edit().putString(KEY_PROGRESS, array.toString()).apply()
+        // commit() flushes synchronously so progress survives an immediate
+        // app close or exit from the player.
+        prefs.edit().putString(KEY_PROGRESS, array.toString()).commit()
     }
 
     private fun loadProgress(): List<WatchProgress> {
         val raw = prefs.getString(KEY_PROGRESS, "[]") ?: "[]"
         return runCatching {
             val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
+            (0 until array.length()).mapNotNull { i ->
                 val o = array.getJSONObject(i)
-                WatchProgress(
-                    mediaId = o.getString("mediaId"),
-                    episodeId = if (o.isNull("episodeId")) null else o.getString("episodeId"),
-                    positionMs = o.getLong("positionMs"),
-                    durationMs = o.getLong("durationMs"),
-                    title = o.getString("title"),
-                    subtitle = if (o.isNull("subtitle")) null else o.getString("subtitle"),
-                    updatedAt = o.getLong("updatedAt"),
-                )
+                val episodeId = if (o.isNull("episodeId")) null else o.getString("episodeId")
+                val duration = o.getLong("durationMs")
+                val position = o.getLong("positionMs")
+                if (!PlaybackProgress.isResumable(position, duration)) {
+                    null
+                } else {
+                    PlaybackProgress.normalize(
+                        WatchProgress(
+                            mediaId = o.getString("mediaId"),
+                            episodeId = episodeId,
+                            positionMs = position,
+                            durationMs = duration,
+                            title = o.getString("title"),
+                            subtitle = if (o.isNull("subtitle")) null else o.getString("subtitle"),
+                            updatedAt = o.getLong("updatedAt"),
+                        )
+                    )
+                }
             }
         }.getOrDefault(emptyList())
     }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.model.displayTitle
+import com.delfan.tv.player.PlaybackProgress
 import com.delfan.tv.player.PlayerControls
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.StreamSource
@@ -102,7 +104,20 @@ fun PlayerScreen(
     val episodes = remember(media) { media?.seasons?.flatMap { it.episodes }.orEmpty() }
     val currentEpisodeIndex = episodes.indexOfFirst { it.id == currentEpisodeId }
     var selectedQualityId by remember(currentEpisodeId) { mutableStateOf<String?>(null) }
-    var pendingSeekMs by remember { mutableStateOf(0L) }
+    // Restore the saved position for this exact movie/episode identity.
+    var pendingSeekMs by remember(mediaId, currentEpisodeId) {
+        mutableStateOf(
+            if (trailer != null) {
+                0L
+            } else {
+                PlaybackProgress.resumePosition(
+                    container.settings.watchProgress.value,
+                    mediaId,
+                    currentEpisodeId,
+                )
+            }
+        )
+    }
     var qualityPanel by remember { mutableStateOf(false) }
     var sourceResult by remember(mediaId, currentEpisodeId, selectedQualityId, mode) {
         mutableStateOf<Result<StreamSource?>?>(null)
@@ -126,7 +141,7 @@ fun PlayerScreen(
 
     val player = remember(trailer) {
         ExoPlayer.Builder(context).build().apply {
-            repeatMode = if (trailer != null) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+            repeatMode = Player.REPEAT_MODE_OFF
             playWhenReady = true
         }
     }
@@ -163,6 +178,47 @@ fun PlayerScreen(
     val rootFocus = remember { FocusRequester() }
     val activity = remember(context) { context.findActivity() }
 
+    val latestMedia by rememberUpdatedState(media)
+    val latestTitle by rememberUpdatedState(title)
+    val latestSubtitle by rememberUpdatedState(subtitle)
+    val latestEpisodeId by rememberUpdatedState(currentEpisodeId)
+    val latestTrailer by rememberUpdatedState(trailer)
+
+    // Persists the real player position. Completed titles remove their saved
+    // progress instead of leaving a stale Resume entry.
+    fun persistProgress() {
+        val currentMedia = latestMedia ?: return
+        if (latestTrailer != null) return
+        val duration = runCatching { player.duration }.getOrDefault(0L)
+        if (duration <= 0L) return
+        val position = PlaybackProgress.clampPosition(
+            runCatching { player.currentPosition }.getOrDefault(0L),
+            duration,
+        )
+        val epId = latestEpisodeId
+        if (PlaybackProgress.isCompleted(position, duration)) {
+            if (position > 0L) container.settings.removeProgress(currentMedia.id, epId)
+            return
+        }
+        if (PlaybackProgress.isResumable(position, duration)) {
+            container.settings.saveProgress(
+                WatchProgress(
+                    mediaId = currentMedia.id,
+                    episodeId = epId,
+                    positionMs = position,
+                    durationMs = duration,
+                    title = latestTitle,
+                    subtitle = latestSubtitle,
+                )
+            )
+        }
+    }
+
+    fun leavePlayer() {
+        persistProgress()
+        onBack()
+    }
+
     // Prepare the media source once resolution finishes. The intermediate
     // play.php URL is handed to Media3 so it can follow the server redirect.
     LaunchedEffect(source, sourceResult) {
@@ -176,6 +232,7 @@ fun PlayerScreen(
             is StreamSource.DemoAsset -> {
                 player.setMediaItem(MediaItem.fromUri("asset:///${source.assetPath}"))
                 player.prepare()
+                if (pendingSeekMs > 0) player.seekTo(pendingSeekMs)
             }
             is StreamSource.Remote -> {
                 Log.d("DelfanPlayer", "Preparing remote stream: ${source.url.substringBefore('?')} (quality=${source.label})")
@@ -196,7 +253,6 @@ fun PlayerScreen(
                 player.prepare()
                 if (pendingSeekMs > 0) {
                     player.seekTo(pendingSeekMs)
-                    pendingSeekMs = 0
                 }
             }
             null -> playbackError = tr("برای این عنوان، منبع پخش معتبری تنظیم نشده است.")
@@ -208,6 +264,7 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                if (!playing) persistProgress()
             }
 
             override fun onTracksChanged(currentTracks: Tracks) {
@@ -216,8 +273,19 @@ fun PlayerScreen(
 
             override fun onPlaybackStateChanged(state: Int) {
                 ended = state == Player.STATE_ENDED
+                if (state == Player.STATE_ENDED && latestTrailer == null) {
+                    latestMedia?.let { container.settings.removeProgress(it.id, latestEpisodeId) }
+                    pendingSeekMs = 0
+                }
                 if (state == Player.STATE_READY && pendingSeekMs > 0) {
-                    player.seekTo(pendingSeekMs)
+                    val dur = runCatching { player.duration }.getOrDefault(0L)
+                    val target = if (dur > 0L) {
+                        val clamped = PlaybackProgress.clampPosition(pendingSeekMs, dur)
+                        if (PlaybackProgress.isCompleted(clamped, dur)) 0L else clamped
+                    } else {
+                        pendingSeekMs
+                    }
+                    player.seekTo(target)
                     pendingSeekMs = 0
                 }
             }
@@ -237,22 +305,19 @@ fun PlayerScreen(
         }
         player.addListener(listener)
         onDispose {
-            val pos = runCatching { player.currentPosition }.getOrDefault(0L)
-            val dur = runCatching { player.duration }.getOrDefault(0L)
-            if (trailer == null && dur > 0 && pos > 1500 && media != null) {
-                container.settings.saveProgress(
-                    WatchProgress(
-                        mediaId = media.id,
-                        episodeId = episodeId,
-                        positionMs = pos.coerceAtMost(dur),
-                        durationMs = dur,
-                        title = title,
-                        subtitle = subtitle,
-                    )
-                )
-            }
+            persistProgress()
             player.removeListener(listener)
             player.release()
+        }
+    }
+
+    // Periodic save while playing, plus save on pause and on leaving the player.
+    LaunchedEffect(player, media?.id, currentEpisodeId, trailer) {
+        while (true) {
+            if (trailer == null && runCatching { player.isPlaying }.getOrDefault(false)) {
+                persistProgress()
+            }
+            delay(5_000L)
         }
     }
 
@@ -306,7 +371,7 @@ fun PlayerScreen(
         when {
             panel != TrackPanel.NONE -> panel = TrackPanel.NONE
             controlsVisible -> controlsVisible = false
-            else -> onBack()
+            else -> leavePlayer()
         }
     }
 
@@ -526,7 +591,7 @@ fun PlayerScreen(
                             TvButton(
                                 text = tr("قسمت قبلی"),
                                 onClick = {
-                                    pendingSeekMs = 0
+                                    persistProgress()
                                     selectedQualityId = null
                                     currentEpisodeId = episodes[currentEpisodeIndex - 1].id
                                 },
@@ -536,7 +601,7 @@ fun PlayerScreen(
                             TvButton(
                                 text = tr("قسمت بعدی"),
                                 onClick = {
-                                    pendingSeekMs = 0
+                                    persistProgress()
                                     selectedQualityId = null
                                     currentEpisodeId = episodes[currentEpisodeIndex + 1].id
                                 },
@@ -544,7 +609,7 @@ fun PlayerScreen(
                         }
                         TvButton(
                             text = tr("بازگشت"),
-                            onClick = onBack,
+                            onClick = { leavePlayer() },
                             style = TvButtonStyle.Ghost,
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                         )

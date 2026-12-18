@@ -13,7 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +40,23 @@ fun CastMemberCard(
     imageUrl: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    imageCandidates: List<String>? = null,
 ) {
     val context = LocalContext.current
     val tvdb = LocalTvdbRepository.current
-    val request = remember(context, imageUrl) {
-        ImageRequest.Builder(context).data(imageUrl).crossfade(true).build()
+    val candidates = remember(imageUrl, imageCandidates) {
+        val raw = if (imageCandidates != null) imageCandidates else listOfNotNull(imageUrl)
+        raw.mapNotNull { it.trim().takeIf { url -> url.startsWith("http://") || url.startsWith("https://") } }
+            .distinct()
+    }
+    var attempt by remember(name, candidates) { mutableIntStateOf(0) }
+    DisposableEffect(name, candidates) {
+        attempt = 0
+        onDispose { }
+    }
+    val currentUrl = candidates.getOrNull(attempt)
+    val request = remember(context, currentUrl) {
+        ImageRequest.Builder(context).data(currentUrl).crossfade(true).build()
     }
     TvFocusable(
         onClick = onClick,
@@ -65,17 +81,22 @@ fun CastMemberCard(
                     .background(Brush.linearGradient(listOf(Color(0xFF3A3A3A), Color(0xFF6A6A6A)))),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!imageUrl.isNullOrBlank()) {
+                if (currentUrl != null) {
                     SubcomposeAsyncImage(
                         model = request,
                         contentDescription = name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().clip(CircleShape),
                         loading = { CastInitial(name) },
-                        error = { CastInitial(name) },
+                        error = {
+                            CastInitial(name)
+                        },
                         success = { SubcomposeAsyncImageContent() },
                         onSuccess = { tvdb?.recordImageLoad(true) },
-                        onError = { error -> tvdb?.recordImageLoad(false, error.result.throwable) },
+                        onError = { error ->
+                            tvdb?.recordImageLoad(false, error.result.throwable)
+                            attempt = if (attempt < candidates.lastIndex) attempt + 1 else candidates.size
+                        },
                     )
                 } else {
                     CastInitial(name)

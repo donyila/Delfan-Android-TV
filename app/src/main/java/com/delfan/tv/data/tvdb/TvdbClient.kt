@@ -28,10 +28,11 @@ class TvdbClient(
     private val apiKey: String,
     private val pin: String = "",
     private val listener: TvdbClientListener? = null,
+    baseUrl: String = DEFAULT_BASE_URL,
 ) {
     val enabled: Boolean = apiKey.isNotBlank()
 
-    private val base = "https://api4.thetvdb.com/v4"
+    private val base = baseUrl.trimEnd('/')
     private val authMutex = Mutex()
     private val throttleMutex = Mutex()
 
@@ -204,6 +205,7 @@ class TvdbClient(
     }
 
     private companion object {
+        const val DEFAULT_BASE_URL = "https://api4.thetvdb.com/v4"
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         const val TOKEN_LIFETIME_MS = 29L * 24 * 60 * 60 * 1000
         const val RENEW_BEFORE_MS = 24L * 60 * 60 * 1000

@@ -67,6 +67,7 @@ object TvdbApplier {
             tvdbGenres = meta.genres,
             tvdbCountries = meta.countries,
             tvdbActors = meta.actors,
+            tvdbCast = meta.castMembers,
             tvdbSeasonCount = meta.seasonCount,
             tvdbRuntimeMinutes = meta.runtimeMinutes,
         )

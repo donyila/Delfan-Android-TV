@@ -33,7 +33,14 @@ fun CastDetailScreen(
     var reload by remember { mutableStateOf(0) }
     val title = castName?.takeIf { it.isNotBlank() } ?: tr("آثار مرتبط")
     val state = com.delfan.tv.ui.components.loadState("cast-$castId-$mode", mode, reload) {
-        container.catalogFor(mode).castWorks(castId)
+        val repo = container.catalogFor(mode)
+        val works = if (castId.isNotBlank()) repo.castWorks(castId) else emptyList()
+        if (works.isNotEmpty()) {
+            works
+        } else {
+            val name = castName?.trim().orEmpty()
+            if (name.isBlank()) emptyList() else repo.search(name)
+        }
     }
     Column(
         modifier = Modifier

@@ -1,5 +1,7 @@
 package com.delfan.tv.data.tvdb
 
+import com.delfan.tv.domain.model.CastMember
+
 /** One result returned by TVDB `/search`. */
 data class TvdbSearchResult(
     val id: String,
@@ -47,6 +49,8 @@ data class TvdbMediaMetadata(
     val genres: List<String>,
     val countries: List<String>,
     val actors: List<String>,
+    /** Cast and crew with TVDB person images when available. */
+    val castMembers: List<CastMember> = emptyList(),
     val contentRating: String?,
     val runtimeMinutes: Int?,
     val seasonCount: Int?,

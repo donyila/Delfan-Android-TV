@@ -110,6 +110,8 @@ data class MediaItem(
     val tvdbGenres: List<String> = emptyList(),
     val tvdbCountries: List<String> = emptyList(),
     val tvdbActors: List<String> = emptyList(),
+    /** TVDB cast and crew with person images (fallback/supplement to Delfan cast). */
+    val tvdbCast: List<CastMember> = emptyList(),
     val tvdbSeasonCount: Int? = null,
     val tvdbRuntimeMinutes: Int? = null,
 )

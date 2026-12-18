@@ -1,6 +1,7 @@
 package com.delfan.tv.data.tvdb
 
 import com.delfan.tv.common.isPlayableTrailerUrl
+import com.delfan.tv.domain.model.CastMember
 import com.delfan.tv.domain.model.MediaType
 import org.json.JSONArray
 import org.json.JSONObject
@@ -67,7 +68,10 @@ object TvdbParser {
         ) ?: data.optString("image").takeIf { it.startsWith("http") }
 
         val genres = data.optJSONArray("genres").names()
-        val actors = parseCharacters(data.optJSONArray("characters"))
+        val castMembers = parseCastMembers(data.optJSONArray("characters"))
+        val actors = castMembers.map { it.name }.ifEmpty {
+            parseCharacters(data.optJSONArray("characters"))
+        }
         val countries = buildList {
             addAll(parseCountries(data.opt("production_countries")))
             val original = data.optString("originalCountry").trim()
@@ -103,6 +107,7 @@ object TvdbParser {
             genres = genres,
             countries = countries,
             actors = actors,
+            castMembers = castMembers,
             contentRating = rating,
             runtimeMinutes = runtime?.takeIf { it > 0 },
             seasonCount = seasonCount,
@@ -229,20 +234,62 @@ object TvdbParser {
         return result.distinct()
     }
 
-    private fun parseCharacters(array: JSONArray?): List<String> {
+    private fun parseCharacters(array: JSONArray?): List<String> =
+        parseCastMembers(array).map { it.name }
+
+    /**
+     * TVDB characters expose the person name in personName, the role/character
+     * in name, and person photos in personImgURL / image. Crew rows use
+     * peopleType (for example Director or Writer) as the role.
+     */
+    private fun parseCastMembers(array: JSONArray?): List<CastMember> {
         if (array == null) return emptyList()
-        val rows = ArrayList<Pair<Int, String>>(array.length())
+        data class Row(
+            val order: Int,
+            val name: String,
+            val role: String,
+            val imageUrl: String?,
+        )
+        val rows = ArrayList<Row>(array.length())
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
-            // TVDB characters expose the actor name in personName; fall back to
-            // the character name when personName is absent.
-            val name = obj.optString("personName").trim().ifBlank { obj.optString("name").trim() }
-            if (name.isBlank()) continue
+            val personName = obj.optString("personName").trim()
+            val character = obj.optString("name").trim()
+            val displayName = personName.ifBlank { character }
+            if (displayName.isBlank()) continue
+            val peopleType = obj.optString("peopleType").trim()
+            val role = when {
+                personName.isNotBlank() && character.isNotBlank() && character != personName -> character
+                peopleType.isNotBlank() -> peopleType
+                else -> obj.optString("type").trim()
+            }
+            val rawImage = listOf("personImgURL", "image")
+                .asSequence()
+                .map { obj.optString(it).trim() }
+                .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
             val featured = if (obj.optBoolean("isFeatured", false)) 0 else 1
             val sort = obj.optString("sort").toIntOrNull() ?: 9999
-            rows += (featured * 100000 + sort) to name
+            rows += Row(
+                order = featured * 100000 + sort,
+                name = displayName,
+                role = role.takeIf { it != displayName }.orEmpty(),
+                imageUrl = rawImage,
+            )
         }
-        return rows.sortedBy { it.first }.map { it.second }.distinct().take(12)
+        return rows
+            .sortedWith(compareBy<Row> { it.order }.thenByDescending { it.imageUrl != null })
+            .distinctBy { it.name.lowercase() }
+            .take(MAX_CAST_MEMBERS)
+            .map { row ->
+                CastMember(
+                    // TVDB people ids are not Delfan cast ids; leave the id empty
+                    // so the cast screen falls back to a name search.
+                    id = "",
+                    name = row.name,
+                    role = row.role,
+                    imageUrl = row.imageUrl,
+                )
+            }
     }
 
     private fun parseCountries(value: Any?): List<String> {
@@ -288,6 +335,8 @@ object TvdbParser {
         }
         return null
     }
+
+    private const val MAX_CAST_MEMBERS = 24
 
     private fun localizeCountry(raw: String): String {
         val code = raw.trim().lowercase()

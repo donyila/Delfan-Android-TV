@@ -19,11 +19,16 @@ fun quotedBuildValue(value: String): String =
 val tvdbApiKey = buildSecret("TVDB_API_KEY", "tvdbApiKey")
 val tvdbPin = buildSecret("TVDB_PIN", "tvdbPin")
 val tvdbRequire = System.getenv("TVDB_REQUIRE")?.trim() == "1"
+val assembleRequested = gradle.startParameter.taskNames.any {
+    it.contains("assemble", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+}
 
-if (tvdbRequire && tvdbApiKey.isBlank()) {
+// An APK without TVDB_API_KEY silently disables every TVDB feature (backdrops,
+// logos and cast images). Refuse to build such an APK unless tests only run.
+if ((tvdbRequire || assembleRequested) && tvdbApiKey.isBlank()) {
     throw GradleException(
-        "TVDB_REQUIRE=1 but TVDB_API_KEY is empty. " +
-            "Set the TVDB_API_KEY repository secret or the tvdbApiKey Gradle property. " +
+        "TVDB_API_KEY is empty. Set the TVDB_API_KEY environment variable, the " +
+            "TVDB_API_KEY repository secret in CI, or the tvdbApiKey Gradle property. " +
             "Refusing to build an APK with TVDB disabled."
     )
 }

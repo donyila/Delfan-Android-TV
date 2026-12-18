@@ -218,6 +218,37 @@ class TvdbParserTest {
     }
 
     @Test
+    fun parsesTvdbCastImagesRolesAndCrew() {
+        val raw = """
+            {"data":{"id":113,"name":"Inception","year":"2010",
+              "characters":[
+                {"personName":"Leonardo DiCaprio","name":"Cobb","isFeatured":true,"sort":1,
+                 "peopleType":"Actor","personImgURL":"https://artworks.thetvdb.com/person/leo.jpg","image":"https://artworks.thetvdb.com/actor/leo-old.jpg"},
+                {"personName":"Cillian Murphy","name":"Robert Fischer","isFeatured":true,"sort":2,
+                 "peopleType":"Actor","image":"https://artworks.thetvdb.com/actor/cillian.jpg"},
+                {"personName":"Christopher Nolan","name":"Christopher Nolan","isFeatured":true,"sort":3,
+                 "peopleType":"Director","personImgURL":"https://artworks.thetvdb.com/person/nolan.jpg"},
+                {"name":"Crew Member","isFeatured":false,"sort":9}
+              ]
+            }}
+        """.trimIndent()
+        val meta = TvdbParser.parseExtended(raw, MediaType.MOVIE)!!
+        assertEquals(
+            listOf("Leonardo DiCaprio", "Cillian Murphy", "Christopher Nolan", "Crew Member"),
+            meta.actors,
+        )
+        assertEquals(4, meta.castMembers.size)
+        val leo = meta.castMembers[0]
+        assertEquals("Leonardo DiCaprio", leo.name)
+        assertEquals("Cobb", leo.role)
+        assertEquals("https://artworks.thetvdb.com/person/leo.jpg", leo.imageUrl)
+        assertEquals("https://artworks.thetvdb.com/actor/cillian.jpg", meta.castMembers[1].imageUrl)
+        assertEquals("Director", meta.castMembers[2].role)
+        assertEquals("https://artworks.thetvdb.com/person/nolan.jpg", meta.castMembers[2].imageUrl)
+        assertNull(meta.castMembers[3].imageUrl)
+    }
+
+    @Test
     fun trailerUrlMustBeDirectMedia() {
         assertTrue(isPlayableTrailerUrl("http://example.com/Trailer/film.mp4"))
         assertTrue(isPlayableTrailerUrl("https://cdn.example.com/trailer.m3u8?token=1"))
