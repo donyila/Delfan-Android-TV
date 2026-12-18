@@ -220,12 +220,6 @@ fun CircleActionButton(
                 modifier = Modifier.size(22.dp),
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = DelfanPalette.TextSecondary,
-            maxLines = 1,
-        )
     }
 }
 

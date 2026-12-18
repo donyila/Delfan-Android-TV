@@ -293,12 +293,19 @@ object DtoParser {
             val row = array.optJSONObject(i) ?: continue
             val id = row.string("id").ifBlank { row.string("cast_id") }
                 .ifBlank { row.string("person_id") }
+                .ifBlank { row.string("actor_id") }
+                .ifBlank { row.string("people_id") }
+                .ifBlank { row.string("celebrity_id") }
+                .ifBlank { row.string("castId") }
             val name = row.string("name").ifBlank { row.string("full_name") }
                 .ifBlank { row.string("title") }
+                .ifBlank { row.string("person_name") }
+                .ifBlank { row.string("actor_name") }
             if (name.isBlank()) continue
             val role = row.string("action_user").ifBlank { row.string("role") }
                 .ifBlank { row.string("character") }
                 .ifBlank { row.string("job") }
+                .ifBlank { row.string("character_name") }
             val imageUrl = row.stringOrNull("pic_url")?.takeIf { it.isNotBlank() }
                 ?: row.stringOrNull("pic")?.takeIf { it.isNotBlank() }
                 ?: row.stringOrNull("image")?.takeIf { it.isNotBlank() }

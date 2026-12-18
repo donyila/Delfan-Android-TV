@@ -395,14 +395,25 @@ fun ContinueWatchingCard(
     }
 }
 
-/** Non-focusable cast member display (there is no cast-detail screen to open). */
+/** Focusable cast member display. */
 @Composable
-fun CastCard(name: String, modifier: Modifier = Modifier) {
-    Column(
+fun CastCard(name: String, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+    TvFocusable(
+        onClick = onClick,
         modifier = modifier.width(116.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = 1.06f,
+        background = Color.Transparent,
+        focusedBackground = Color.Transparent,
+        unfocusedBorder = Color.Transparent,
+        focusedBorder = Color.White,
+        borderWidth = 2,
     ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(6.dp),
+        ) {
         Box(
             modifier = Modifier
                 .size(64.dp)
@@ -424,5 +435,6 @@ fun CastCard(name: String, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        }
     }
 }

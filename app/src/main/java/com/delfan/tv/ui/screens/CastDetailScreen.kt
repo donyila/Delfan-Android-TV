@@ -24,12 +24,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun CastDetailScreen(
     castId: String,
+    castName: String? = null,
     container: AppContainer,
     onBack: () -> Unit,
     onOpenItem: (com.delfan.tv.domain.model.MediaItem) -> Unit,
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     var reload by remember { mutableStateOf(0) }
+    val title = castName?.takeIf { it.isNotBlank() } ?: tr("آثار مرتبط")
     val state = com.delfan.tv.ui.components.loadState("cast-$castId-$mode", mode, reload) {
         container.catalogFor(mode).castWorks(castId)
     }
@@ -39,13 +41,13 @@ fun CastDetailScreen(
             .background(DelfanPalette.Background)
             .padding(horizontal = 40.dp, vertical = 20.dp),
     ) {
-        ScreenHeading(title = tr("آثار مرتبط"), subtitle = null)
+        ScreenHeading(title = title, subtitle = null)
         when (state) {
             is RemoteUiState.Loading -> LoadingPane(mode)
             is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
             is RemoteUiState.Success -> CatalogScreen(
                 container = container,
-                title = tr("آثار مرتبط"),
+                title = title,
                 kind = CatalogKind.GENRE,
                 onOpenItem = onOpenItem,
                 itemsOverride = state.data,

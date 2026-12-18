@@ -36,8 +36,8 @@ android {
         applicationId = "com.delfan.tv"
         minSdk = 23
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.2.7"
+        versionCode = 11
+        versionName = "1.2.8"
         vectorDrawables { useSupportLibrary = true }
         buildConfigField("String", "DELFAN_BOOTSTRAP_URL", "\"$delfanBootstrapUrl\"")
         buildConfigField("String", "TVDB_API_KEY", quotedBuildValue(tvdbApiKey))

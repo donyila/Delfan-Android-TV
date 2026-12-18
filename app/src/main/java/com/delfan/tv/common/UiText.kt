@@ -112,6 +112,8 @@ object UiText {
         "بازیگران و عوامل" to "Cast and Crew",
         "عناوین مرتبط" to "Related Titles",
         "{0}٪ تماشا شده" to "{0}% watched",
+        "{0} تماشا شده" to "{0} watched",
+        "تمام شد" to "Completed",
         "لیست من" to "My List",
         "پسندیدم" to "Like",
         "نپسندیدم" to "Dislike",

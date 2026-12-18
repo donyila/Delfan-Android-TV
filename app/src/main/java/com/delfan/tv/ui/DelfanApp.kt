@@ -217,11 +217,20 @@ fun DelfanApp() {
                     }
                     composable(
                         route = Routes.CAST_PATTERN,
-                        arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                        arguments = listOf(
+                            navArgument("id") { type = NavType.StringType },
+                            navArgument("name") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
                     ) { entry ->
                         val castId = entry.arguments?.getString("id").orEmpty()
+                        val castName = entry.arguments?.getString("name")
                         CastDetailScreen(
                             castId = castId,
+                            castName = castName,
                             container = container,
                             onBack = { navController.popBackStack() },
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
@@ -255,7 +264,7 @@ fun DelfanApp() {
                             onBack = { navController.popBackStack() },
                             onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                            onOpenCast = { castId -> navController.navigate(Routes.cast(castId)) },
+                            onOpenCast = { castId, castName -> navController.navigate(Routes.cast(castId, castName)) },
                             onPlayTrailer = { mediaId, trailerUrl ->
                                 navController.navigate(Routes.player(mediaId, null, trailerUrl))
                             },

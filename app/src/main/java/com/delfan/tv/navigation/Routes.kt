@@ -18,13 +18,14 @@ object Routes {
 
     const val DETAILS_PATTERN = "details/{id}"
     const val COLLECTION_PATTERN = "collection/{id}"
-    const val CAST_PATTERN = "cast/{id}"
+    const val CAST_PATTERN = "cast/{id}?name={name}"
     const val GENRE_PATTERN = "genre/{id}"
     const val PLAYER_PATTERN = "player/{id}?episodeId={episodeId}&trailerUrl={trailerUrl}"
 
     fun details(id: String) = "details/$id"
     fun collection(id: String) = "collection/$id"
-    fun cast(id: String) = "cast/$id"
+    fun cast(id: String, name: String? = null): String =
+        if (name.isNullOrBlank()) "cast/$id" else "cast/$id?name=${Uri.encode(name)}"
     fun genre(id: String) = "genre/$id"
     fun player(id: String, episodeId: String? = null, trailerUrl: String? = null): String {
         val params = buildList {

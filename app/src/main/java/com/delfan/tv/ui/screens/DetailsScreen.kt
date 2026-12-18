@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.AppLocale
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -75,6 +77,7 @@ import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.BackdropArt
@@ -111,7 +114,7 @@ fun DetailsScreen(
     onBack: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
-    onOpenCast: (String) -> Unit = {},
+    onOpenCast: (String, String) -> Unit = { _, _ -> },
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
@@ -157,7 +160,7 @@ private fun DetailContent(
     onBack: () -> Unit,
     onPlay: (mediaId: String, episodeId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
-    onOpenCast: (String) -> Unit = {},
+    onOpenCast: (String, String) -> Unit = { _, _ -> },
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
 ) {
     val baseItem = payload.item
@@ -219,7 +222,11 @@ private fun DetailContent(
     val countries = remember(item.countries, item.tvdbCountries) {
         (item.countries + item.tvdbCountries).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
-    val overview = item.description.ifBlank { item.tvdbOverview.orEmpty() }
+    val overview = if (AppLocale.current == UiLanguage.ENGLISH) {
+        item.tvdbOverview?.takeIf { it.isNotBlank() } ?: item.description
+    } else {
+        item.description
+    }
     val playEpisodeId = if (item.type == MediaType.SERIES) {
         itemProgress?.episodeId ?: seasons.firstOrNull()?.episodes?.firstOrNull()?.id
     } else {
@@ -236,14 +243,12 @@ private fun DetailContent(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(bottom = 40.dp),
         ) {
-            item(key = "hero") {
-                DetailsHero(
+            DetailsHero(
                     item = item,
                     overview = overview,
                     progress = itemProgress,
@@ -298,8 +303,12 @@ private fun DetailContent(
                     },
                     onPlayTrailer = { url -> onPlayTrailer(item.id, url) },
                 )
-            }
-
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 40.dp),
+            ) {
             if (notice != null) {
                 item(key = "notice") {
                     Text(
@@ -360,13 +369,13 @@ private fun DetailContent(
                                         role = cm.role,
                                         imageUrl = cm.imageUrl,
                                         onClick = {
-                                            if (cm.id.isNotBlank()) onOpenCast(cm.id)
+                                            onOpenCast(cm.id.ifBlank { cm.name }, cm.name)
                                         },
                                     )
                                 }
                             } else {
                                 items(actors, key = { it }) { name ->
-                                    CastCard(name = name)
+                                    CastCard(name = name, onClick = { onOpenCast(name, name) })
                                 }
                             }
                         }
@@ -386,6 +395,7 @@ private fun DetailContent(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -563,18 +573,7 @@ private fun DetailsHero(
                 item.imdb?.takeIf { it > 0 }?.let { ImdbBadge(it) }
             }
 
-            if (overview.isNotBlank()) {
-                Text(
-                    text = overview,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = DelfanPalette.TextPrimary.copy(alpha = 0.92f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 720.dp),
-                )
-            }
-
-            if (progress != null) {
+            if (progress != null && progress.durationMs > 0) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -594,7 +593,11 @@ private fun DetailsHero(
                         )
                     }
                     Text(
-                        text = trf("{0}٪ تماشا شده", (progress.fraction * 100).toInt().toLocalizedDigits()),
+                        text = if (progress.fraction >= 0.98f) {
+                            tr("تمام شد")
+                        } else {
+                            trf("{0} تماشا شده", formatWatchTime(progress.positionMs))
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -654,6 +657,7 @@ private fun DetailsInfo(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .focusable()
             .padding(horizontal = 56.dp, vertical = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
@@ -879,6 +883,15 @@ private fun EpisodeRow(
             }
         }
     }
+}
+
+private fun formatWatchTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    val raw = if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+    return raw.toLocalizedDigits()
 }
 
 @Composable
