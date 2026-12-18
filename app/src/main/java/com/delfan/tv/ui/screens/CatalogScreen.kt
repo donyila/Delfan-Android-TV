@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
+import com.delfan.tv.common.displayGenreName
+import com.delfan.tv.common.AppLocale
 import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.MediaItem
@@ -311,10 +313,7 @@ private fun CatalogContent(
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScreenHeading(
                 title = title,
-                subtitle = subtitle ?: (
-                    trf("{0} عنوان", items.size.toLocalizedDigits()) +
-                        if (mode == DataMode.REMOTE) tr(" از سرور دلفان") else tr(" نمونه")
-                    ),
+                subtitle = subtitle,
             )
         }
         if (genres.isNotEmpty()) {
@@ -332,7 +331,7 @@ private fun CatalogContent(
                     }
                     items(genres, key = { it.id }) { genre ->
                         TvChip(
-                            text = genre.title,
+                            text = displayGenreName(genre, AppLocale.current),
                             selected = selectedGenreId == genre.id,
                             onClick = { onGenreSelected(genre.id) },
                         )

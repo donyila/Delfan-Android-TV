@@ -55,10 +55,8 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     val showEnglishTitles by settings.showEnglishTitles.collectAsStateWithLifecycle()
     val uiLanguage by settings.uiLanguage.collectAsStateWithLifecycle()
-    val tvdbDiag by container.tvdb.diagnostics.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
-    var reportCopied by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -88,85 +86,6 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     onClick = { settings.setDataMode(DataMode.SAMPLE) },
                 )
             }
-        }
-
-        SettingsCard(title = tr("وضعیت TVDB")) {
-            val authLabel = when (tvdbDiag.authenticated) {
-                true -> tr("موفق")
-                false -> tr("ناموفق")
-                null -> tr("هنوز تلاش نشده")
-            }
-            val lastSuccess = tvdbDiag.lastSuccessAt?.let { formatDiagnosticsTime(it) }
-                ?: tr("هنوز موفقیتی ثبت نشده")
-            Text(
-                text = if (tvdbDiag.enabled) {
-                    tr("TVDB فعال است. کلید و توکن نمایش داده نمی‌شوند.")
-                } else {
-                    tr("TVDB غیرفعال است: کلید TVDB در زمان ساخت APK تنظیم نشده است.")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (tvdbDiag.enabled) DelfanPalette.TextSecondary else DelfanPalette.Warning,
-            )
-            Text(
-                text = trf("احراز هویت: {0} • آخرین موفقیت: {1}", authLabel, lastSuccess) + "\n" +
-                    trf("ورود: {0} موفق / {1} خطا • ", tvdbDiag.authSuccesses.toLocalizedDigits(), tvdbDiag.authFailures.toLocalizedDigits()) +
-                    trf("جست‌وجو: {0} موفق / {1} خطا • ", tvdbDiag.searchSuccesses.toLocalizedDigits(), tvdbDiag.searchFailures.toLocalizedDigits()) +
-                    trf("اطلاعات کامل: {0} موفق / {1} خطا", tvdbDiag.extendedSuccesses.toLocalizedDigits(), tvdbDiag.extendedFailures.toLocalizedDigits()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextPrimary,
-            )
-            Text(
-                text = trf("عناوین بررسی‌شده: {0} • ", tvdbDiag.attemptedTitles.toLocalizedDigits()) +
-                    trf("تطبیق‌یافته: {0} • ", tvdbDiag.matchedTitles.toLocalizedDigits()) +
-                    trf("بدون تطبیق: {0}", tvdbDiag.failedTitles.toLocalizedDigits()) + "\n" +
-                    trf("دارای Poster: {0} • ", tvdbDiag.titlesWithPoster.toLocalizedDigits()) +
-                    trf("Backdrop: {0} • ", tvdbDiag.titlesWithBackdrop.toLocalizedDigits()) +
-                    trf("Logo: {0}", tvdbDiag.titlesWithLogo.toLocalizedDigits()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextPrimary,
-            )
-            Text(
-                text = trf("تصاویر: دریافت {0} / خطا {1} • ", tvdbDiag.imageFetchSuccesses.toLocalizedDigits(), tvdbDiag.imageFetchFailures.toLocalizedDigits()) +
-                    trf("Decode {0} / خطا {1}", tvdbDiag.imageDecodeSuccesses.toLocalizedDigits(), tvdbDiag.imageDecodeFailures.toLocalizedDigits()) + "\n" +
-                    trf("نمایش موفق: {0} • ", tvdbDiag.imageLoadSuccesses.toLocalizedDigits()) +
-                    trf("نمایش ناموفق: {0} • ", tvdbDiag.imageLoadFailures.toLocalizedDigits()) +
-                    trf("لغو‌شده: {0}", tvdbDiag.imageCancelled.toLocalizedDigits()),
-                style = MaterialTheme.typography.bodyMedium,
-                color = DelfanPalette.TextPrimary,
-            )
-            Text(
-                text = trf("آخرین خطای TVDB: {0}", tvdbDiag.lastTvdbError?.let { tr(it) } ?: tr("ندارد")) + "\n" +
-                    trf("آخرین خطای Coil: {0}", tvdbDiag.lastImageError?.let { tr(it) } ?: tr("ندارد")),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (tvdbDiag.lastTvdbError != null || tvdbDiag.lastImageError != null) {
-                    DelfanPalette.Warning
-                } else {
-                    DelfanPalette.TextMuted
-                },
-            )
-            tvdbDiag.lastResult?.let {
-                Text(
-                    text = trf("آخرین نتیجه: {0}", tr(it)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DelfanPalette.TextMuted,
-                )
-            }
-            TvButton(
-                text = if (reportCopied) tr("گزارش کپی شد") else tr("کپی گزارش تشخیصی"),
-                onClick = {
-                    val report = tvdbDiag.toReport(BuildConfig.VERSION_NAME)
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(
-                        ClipData.newPlainText("Delfan TVDB diagnostics", report)
-                    )
-                    reportCopied = true
-                },
-            )
-            Text(
-                text = tr("گزارش شامل کلید، توکن یا نشانی کامل تصویر نیست."),
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextMuted,
-            )
         }
 
         SettingsCard(title = tr("امنیت ورود (HTTP)")) {

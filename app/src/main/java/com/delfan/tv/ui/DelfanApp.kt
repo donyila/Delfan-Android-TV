@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
@@ -78,6 +79,7 @@ import com.delfan.tv.ui.screens.CatalogScreen
 import com.delfan.tv.ui.screens.CollectionDetailScreen
 import com.delfan.tv.ui.screens.CollectionsScreen
 import com.delfan.tv.ui.screens.DetailsScreen
+import com.delfan.tv.ui.screens.FavoritesScreen
 import com.delfan.tv.ui.screens.GenresScreen
 import com.delfan.tv.ui.screens.LastViewedScreen
 import com.delfan.tv.ui.screens.HomeScreen
@@ -100,9 +102,9 @@ internal val railEntries = listOf(
     RailEntry(Routes.COLLECTIONS, "مجموعه‌ها", Icons.Filled.VideoLibrary),
     RailEntry(Routes.SETTINGS, "تنظیمات", Icons.Filled.Settings),
     RailEntry(Routes.LAST_VIEWED, "آخرین بازدیدها", Icons.Filled.History),
+    RailEntry(Routes.FAVORITES, "علاقه‌مندی‌ها", Icons.Filled.Favorite),
     RailEntry(Routes.GENRES, "ژانرها", Icons.Filled.Category),
     RailEntry(Routes.ACCOUNT, "حساب کاربری", Icons.Filled.Person),
-    RailEntry(Routes.SUPPORT, "پشتیبانی", Icons.Filled.Info),
 )
 
 internal fun shouldShowRail(route: String?): Boolean = route == null || route in Routes.topLevel
@@ -284,6 +286,12 @@ fun DelfanApp() {
                             container = container,
                             onBack = { navController.popBackStack() },
                             trailerUrl = trailerUrl,
+                        )
+                    }
+                    composable(Routes.FAVORITES) {
+                        FavoritesScreen(
+                            container = container,
+                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
                         )
                     }
                     composable(Routes.ACCOUNT) {

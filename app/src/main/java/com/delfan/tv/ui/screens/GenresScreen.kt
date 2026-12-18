@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
+import com.delfan.tv.common.AppLocale
+import com.delfan.tv.common.displayGenreName
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.ui.components.ErrorPane
@@ -104,7 +106,7 @@ fun GenresScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = genre.title,
+                                text = displayGenreName(genre, AppLocale.current),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = Color.White,
                             )

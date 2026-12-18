@@ -10,6 +10,7 @@ object Routes {
     const val COLLECTIONS = "collections"
     const val SEARCH = "search"
     const val ACCOUNT = "account"
+    const val FAVORITES = "favorites"
     const val SETTINGS = "settings"
     const val SUPPORT = "support"
     const val LAST_VIEWED = "last_viewed"
@@ -33,5 +34,5 @@ object Routes {
         return if (params.isEmpty()) "player/$id" else "player/$id?${params.joinToString("&")}"
     }
 
-    val topLevel = setOf(HOME, MOVIES, SERIES, GENRES, COLLECTIONS, SEARCH, ACCOUNT, SETTINGS, SUPPORT, LAST_VIEWED)
+    val topLevel = setOf(HOME, MOVIES, SERIES, GENRES, COLLECTIONS, SEARCH, ACCOUNT, FAVORITES, SETTINGS, SUPPORT, LAST_VIEWED)
 }
