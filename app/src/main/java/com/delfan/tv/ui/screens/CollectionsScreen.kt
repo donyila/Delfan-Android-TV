@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.delfan.tv.AppContainer
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.model.MediaItem
@@ -92,7 +94,7 @@ fun CollectionsScreen(
                 hasMore = result.hasMore && result.items.isNotEmpty()
                 page = 1
             } catch (e: Exception) {
-                error = e.message ?: "دریافت کالکشن‌ها ناموفق بود."
+                error = e.message ?: tr("دریافت کالکشن‌ها ناموفق بود.")
             } finally {
                 loading = false
             }
@@ -157,8 +159,8 @@ fun CollectionsScreen(
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             ScreenHeading(
-                title = "کالکشن‌ها",
-                subtitle = if (mode == DataMode.REMOTE) "مجموعه‌های منتخب سرور دلفان" else "مجموعه‌های داده نمونه",
+                title = tr("کالکشن‌ها"),
+                subtitle = if (mode == DataMode.REMOTE) tr("مجموعه‌های منتخب سرور دلفان") else tr("مجموعه‌های داده نمونه"),
             )
         }
         items(items, key = { it.id }) { collection ->
@@ -190,7 +192,7 @@ fun CollectionsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "موردی در این دسته پیدا نشد.",
+                        text = tr("موردی در این دسته پیدا نشد."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -257,9 +259,9 @@ private fun CollectionCard(
                 }
                 Text(
                     text = if (collection.itemIds.isNotEmpty()) {
-                        "${collection.itemIds.size.toPersianDigits()} عنوان"
+                        trf("{0} عنوان", collection.itemIds.size.toLocalizedDigits())
                     } else {
-                        "برای دیدن عنوان‌ها انتخاب کنید"
+                        tr("برای دیدن عنوان‌ها انتخاب کنید")
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White.copy(alpha = 0.75f),

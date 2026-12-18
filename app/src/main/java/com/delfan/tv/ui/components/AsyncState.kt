@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.components
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,7 @@ fun <T> loadState(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            RemoteUiState.Error(e.message ?: "دریافت اطلاعات ناموفق بود.")
+            RemoteUiState.Error(e.message ?: tr("دریافت اطلاعات ناموفق بود."))
         }
     }
     return state
@@ -56,7 +57,7 @@ fun LoadingPane(mode: DataMode, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = if (mode == DataMode.REMOTE) "در حال دریافت از سرور دلفان…" else "در حال بارگذاری داده نمونه…",
+            text = if (mode == DataMode.REMOTE) tr("در حال دریافت از سرور دلفان…") else tr("در حال بارگذاری داده نمونه…"),
             style = MaterialTheme.typography.titleMedium,
             color = DelfanPalette.TextSecondary,
         )
@@ -80,19 +81,19 @@ fun ErrorPane(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = if (mode == DataMode.REMOTE) "اتصال به سرور دلفان ناموفق بود" else "بارگذاری داده نمونه ناموفق بود",
+                text = if (mode == DataMode.REMOTE) tr("اتصال به سرور دلفان ناموفق بود") else tr("بارگذاری داده نمونه ناموفق بود"),
                 style = MaterialTheme.typography.headlineMedium,
             )
             Text(
-                text = message,
+                text = tr(message),
                 style = MaterialTheme.typography.bodyLarge,
                 color = DelfanPalette.TextSecondary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TvButton(text = "تلاش دوباره", onClick = onRetry, style = TvButtonStyle.Primary)
+                TvButton(text = tr("تلاش دوباره"), onClick = onRetry, style = TvButtonStyle.Primary)
                 if (mode == DataMode.REMOTE) {
                     TvButton(
-                        text = "رفتن به حالت نمونه",
+                        text = tr("رفتن به حالت نمونه"),
                         onClick = { settings.setDataMode(DataMode.SAMPLE) },
                     )
                 }

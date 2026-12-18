@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.components
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -82,7 +83,7 @@ fun SectionRow(
                 modifier = Modifier.weight(1f),
             )
             if (onSeeAll != null) {
-                TvChip(text = "مشاهده همه", onClick = onSeeAll)
+                TvChip(text = tr("مشاهده همه"), onClick = onSeeAll)
             }
         }
         LazyRow(

@@ -1,5 +1,8 @@
 package com.delfan.tv.data.remote
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -12,7 +15,7 @@ import java.util.concurrent.TimeUnit
 sealed class DelfanApiException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class Network(message: String = "اتصال به سرور دلفان برقرار نشد یا زمان انتظار تمام شد.", cause: Throwable? = null) :
         DelfanApiException(message, cause)
-    class Http(val code: Int) : DelfanApiException("پاسخ نامعتبر از سرور دلفان (کد $code).")
+    class Http(val code: Int) : DelfanApiException(trf("پاسخ نامعتبر از سرور دلفان (کد {0}).", code))
     class Parse : DelfanApiException("پاسخ سرور دلفان قابل خواندن نیست.")
     class Server(val serverMessage: String) :
         DelfanApiException(serverMessage.ifBlank { "سرور دلفان درخواست را رد کرد." })

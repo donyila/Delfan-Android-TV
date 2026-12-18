@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -58,7 +60,7 @@ import androidx.media3.ui.PlayerView
 import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatMillis
 import com.delfan.tv.common.isPlayableTrailerUrl
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.player.PlayerControls
@@ -106,14 +108,17 @@ fun PlayerScreen(
         mutableStateOf<Result<StreamSource?>?>(null)
     }
     val source = sourceResult?.getOrNull()
-    val title = media?.displayTitle(showEnglishTitles) ?: "پخش"
-    val subtitle = episode?.let { "فصل ${it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toPersianDigits() ?: ""} • ${it.title}" }
+    val title = media?.displayTitle(showEnglishTitles) ?: tr("پخش")
+    val subtitle = episode?.let {
+        val season = it.id.substringAfter("-s").substringBefore("-").toIntOrNull()?.toLocalizedDigits() ?: ""
+        trf("فصل {0} • {1}", season, it.title)
+    }
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
     val qualities = if (trailer != null) emptyList() else episode?.streams ?: media?.streams ?: emptyList()
 
     LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode, trailer) {
         sourceResult = if (trailer != null) {
-            Result.success(StreamSource.Remote(url = trailer, label = "تیزر"))
+            Result.success(StreamSource.Remote(url = trailer, label = tr("تیزر")))
         } else {
             container.streamsFor(mode).resolve(mediaId, currentEpisodeId, selectedQualityId)
         }
@@ -163,7 +168,7 @@ fun PlayerScreen(
     LaunchedEffect(source, sourceResult) {
         val result = sourceResult ?: return@LaunchedEffect
         if (result.isFailure) {
-            playbackError = result.exceptionOrNull()?.message ?: "پخش این عنوان در دسترس نیست."
+            playbackError = result.exceptionOrNull()?.message?.let { tr(it) } ?: tr("پخش این عنوان در دسترس نیست.")
             return@LaunchedEffect
         }
         playbackError = null
@@ -194,7 +199,7 @@ fun PlayerScreen(
                     pendingSeekMs = 0
                 }
             }
-            null -> playbackError = "برای این عنوان، منبع پخش معتبری تنظیم نشده است."
+            null -> playbackError = tr("برای این عنوان، منبع پخش معتبری تنظیم نشده است.")
         }
     }
 
@@ -227,7 +232,7 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Log.e("DelfanPlayer", "Playback error: ${error.errorCodeName}", error)
-                playbackError = "پخش ناموفق بود: ${error.errorCodeName}"
+                playbackError = trf("پخش ناموفق بود: {0}", error.errorCodeName)
             }
         }
         player.addListener(listener)
@@ -398,7 +403,7 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = if (trailer != null) "تیزر — $title" else title,
+                        text = if (trailer != null) trf("تیزر — {0}", title) else title,
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                     )
@@ -410,23 +415,23 @@ fun PlayerScreen(
                         )
                     }
                     when {
-                        trailer != null -> InfoBadge(text = "در حال پخش تیزر", color = DelfanPalette.Good)
+                        trailer != null -> InfoBadge(text = tr("در حال پخش تیزر"), color = DelfanPalette.Good)
                         source is StreamSource.Remote -> InfoBadge(
-                            text = "پخش از سرور دلفان — ${source.label}",
+                            text = trf("پخش از سرور دلفان — {0}", tr(source.label)),
                             color = DelfanPalette.Good,
                         )
                         source is StreamSource.DemoAsset -> InfoBadge(
-                            text = "پخش آزمایشی — ویدیوی نمونه",
+                            text = tr("پخش آزمایشی — ویدیوی نمونه"),
                             color = Color(0xFFFFB74D),
                         )
-                        else -> InfoBadge(text = "در حال آماده‌سازی پخش", color = Color(0xFFFFB74D))
+                        else -> InfoBadge(text = tr("در حال آماده‌سازی پخش"), color = Color(0xFFFFB74D))
                     }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (playbackError != null) {
                         Text(
-                            text = playbackError!!,
+                            text = tr(playbackError!!),
                             style = MaterialTheme.typography.titleMedium,
                             color = Color(0xFFFF8A80),
                         )
@@ -434,9 +439,9 @@ fun PlayerScreen(
                     if (ended) {
                         Text(
                             text = if (source is StreamSource.DemoAsset) {
-                                "پخش ویدیوی نمونه به پایان رسید."
+                                tr("پخش ویدیوی نمونه به پایان رسید.")
                             } else {
-                                "پخش به پایان رسید."
+                                tr("پخش به پایان رسید.")
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
@@ -495,31 +500,31 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TvButton(
-                            text = if (isPlaying) "توقف" else "پخش",
+                            text = if (isPlaying) tr("توقف") else tr("پخش"),
                             onClick = { togglePlay() },
                             style = TvButtonStyle.Primary,
                             icon = Icons.Filled.PlayArrow,
                             focusRequester = playFocus,
                         )
-                        TvButton(text = "− ۱۰ ثانیه", onClick = { seekBy(-10_000L) })
-                        TvButton(text = "+ ۱۰ ثانیه", onClick = { seekBy(10_000L) })
+                        TvButton(text = tr("− ۱۰ ثانیه"), onClick = { seekBy(-10_000L) })
+                        TvButton(text = tr("+ ۱۰ ثانیه"), onClick = { seekBy(10_000L) })
                         TvButton(
-                            text = "زیرنویس",
+                            text = tr("زیرنویس"),
                             onClick = { panel = TrackPanel.SUBTITLES },
                         )
                         TvButton(
-                            text = "صدا",
+                            text = tr("صدا"),
                             onClick = { panel = TrackPanel.AUDIO },
                         )
                         if (trailer == null) {
                             TvButton(
-                                text = "کیفیت",
+                                text = tr("کیفیت"),
                                 onClick = { qualityPanel = true },
                             )
                         }
                         if (trailer == null && currentEpisodeIndex > 0) {
                             TvButton(
-                                text = "قسمت قبلی",
+                                text = tr("قسمت قبلی"),
                                 onClick = {
                                     pendingSeekMs = 0
                                     selectedQualityId = null
@@ -529,7 +534,7 @@ fun PlayerScreen(
                         }
                         if (trailer == null && currentEpisodeIndex >= 0 && currentEpisodeIndex < episodes.lastIndex) {
                             TvButton(
-                                text = "قسمت بعدی",
+                                text = tr("قسمت بعدی"),
                                 onClick = {
                                     pendingSeekMs = 0
                                     selectedQualityId = null
@@ -538,7 +543,7 @@ fun PlayerScreen(
                             )
                         }
                         TvButton(
-                            text = "بازگشت",
+                            text = tr("بازگشت"),
                             onClick = onBack,
                             style = TvButtonStyle.Ghost,
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -612,16 +617,16 @@ private fun TrackOverlay(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = if (panel == TrackPanel.SUBTITLES) "انتخاب زیرنویس" else "انتخاب صدا",
+                text = if (panel == TrackPanel.SUBTITLES) tr("انتخاب زیرنویس") else tr("انتخاب صدا"),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
             )
             if (groups.isEmpty()) {
                 Text(
                     text = if (isSample) {
-                        "برای این ویدیوی نمونه گزینه دیگری موجود نیست."
+                        tr("برای این ویدیوی نمونه گزینه دیگری موجود نیست.")
                     } else {
-                        "این رسانه مسیر صوتی یا زیرنویس جداگانه‌ای گزارش نکرده است."
+                        tr("این رسانه مسیر صوتی یا زیرنویس جداگانه‌ای گزارش نکرده است.")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFA9B6C9),
@@ -630,7 +635,7 @@ private fun TrackOverlay(
                 groups.forEach { group ->
                     for (i in 0 until group.length) {
                         val format = group.getTrackFormat(i)
-                        val label = format.label ?: format.language ?: "گزینه ${(i + 1).toPersianDigits()}"
+                        val label = format.label ?: format.language ?: trf("گزینه {0}", (i + 1).toLocalizedDigits())
                         val selected = group.isTrackSelected(i)
                         TvButton(
                             text = (if (selected) "✓ " else "") + label,
@@ -639,10 +644,10 @@ private fun TrackOverlay(
                         )
                     }
                 }
-                TvButton(text = "خاموش", onClick = { onSelect(null, null) })
+                TvButton(text = tr("خاموش"), onClick = { onSelect(null, null) })
             }
             Spacer(Modifier.height(4.dp))
-            TvButton(text = "بستن", onClick = onDismiss, style = TvButtonStyle.Ghost)
+            TvButton(text = tr("بستن"), onClick = onDismiss, style = TvButtonStyle.Ghost)
         }
     }
 }
@@ -675,13 +680,13 @@ private fun QualityOverlay(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "انتخاب کیفیت",
+                text = tr("انتخاب کیفیت"),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
             )
             if (qualities.isEmpty()) {
                 Text(
-                    text = "کیفیتی برای این عنوان گزارش نشده است.",
+                    text = tr("کیفیتی برای این عنوان گزارش نشده است."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFA9B6C9),
                 )
@@ -698,7 +703,7 @@ private fun QualityOverlay(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            TvButton(text = "بستن", onClick = onDismiss, style = TvButtonStyle.Ghost)
+            TvButton(text = tr("بستن"), onClick = onDismiss, style = TvButtonStyle.Ghost)
         }
     }
 }

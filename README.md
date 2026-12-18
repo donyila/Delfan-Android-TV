@@ -132,3 +132,10 @@ The build was verified in this environment (`assembleDebug`, `aapt2` manifest ch
 - CI publishes `release/Delfan-Android-TV-v1.1.apk` as the `delfan-tv-v1.1-apk` artifact. Repository secret `TVDB_API_KEY` is required; CI refuses to build if it is missing, verifies a live TVDB login, runs the live TVDB tests, and checks the key inside the final APK with `scripts/verify_tvdb_apk.py`. Without this check an APK with `TVDB_API_KEY=""` and TVDB silently disabled could be published.
 - Settings → «وضعیت TVDB» shows enabled/auth state, request/title/artwork counts, Coil fetch/decode/display counts, last TVDB and Coil errors, last success time, and a «کپی گزارش تشخیصی» button. The report contains no key, token, or full image URL. Logcat tag is `DelfanTVDB`.
 - Live tests `TvdbDelfanRealChainLiveTest` and `TvdbDelfanLiveTest` run when `TVDB_LIVE_TEST=1` and `TVDB_API_KEY` are set. The real-chain test follows Delfan bootstrap → `vitrin`/`movie_list` → `detials` → `DtoParser` → TVDB search/extended/episodes → `TvdbApplier` → `ArtworkSelection` → HTTP image checks.
+
+## v1.2.5 — bilingual search keyboard and English interface
+
+- Search has a `FA` / `EN` switch next to the heading. The Persian keyboard layout is unchanged; English uses standard QWERTY rows with Space, Backspace, Clear and Done. Switching keeps the query and search history, moves focus to the first key, and uses `rememberSaveable` so returning from Details restores the query and keyboard language.
+- Settings → **زبان رابط کاربری / Interface Language** selects Persian or English independently of **Show English Titles**. The choice is stored in SharedPreferences (`ui_language`) and applies immediately without restarting the app.
+- UI strings are translated centrally in `common/UiText.kt` (`AppLocale`, `tr()`, `trf()`). The content area uses RTL for Persian and LTR for English; the outer shell and side rail stay LTR. API data (titles, names, genres, history queries) is never translated.
+- Poster source rules are unchanged: main posters come only from Delfan detail data, missing posters show a placeholder, and TVDB posters are never used. Backdrops and logos still come from TVDB.

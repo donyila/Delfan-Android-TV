@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.StateFlow
 /** Which data source the UI should use. */
 enum class DataMode { REMOTE, SAMPLE }
 
+/** Independent interface language setting. */
+enum class UiLanguage { PERSIAN, ENGLISH }
+
 /**
  * Catalogue boundary. Both the offline sample repository and the real Delfan
  * API repository implement it; the UI only talks to this interface.
@@ -60,6 +63,8 @@ interface SettingsRepository {
     val insecureLoginAllowed: StateFlow<Boolean>
     /** When true, prefer the English title (from TVDB/Delfan metadata) for display. */
     val showEnglishTitles: StateFlow<Boolean>
+    /** Interface language, independent from showEnglishTitles. */
+    val uiLanguage: StateFlow<UiLanguage>
 
     fun setSubtitleScale(scale: Float)
     fun setAutoPlayNext(enabled: Boolean)
@@ -77,6 +82,7 @@ interface SettingsRepository {
     fun setDataMode(mode: DataMode)
     fun setInsecureLoginAllowed(enabled: Boolean)
     fun setShowEnglishTitles(enabled: Boolean)
+    fun setUiLanguage(language: UiLanguage)
 }
 
 sealed interface AuthState {

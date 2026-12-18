@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -38,13 +39,13 @@ fun CastDetailScreen(
             .background(DelfanPalette.Background)
             .padding(horizontal = 40.dp, vertical = 20.dp),
     ) {
-        ScreenHeading(title = "آثار مرتبط", subtitle = null)
+        ScreenHeading(title = tr("آثار مرتبط"), subtitle = null)
         when (state) {
             is RemoteUiState.Loading -> LoadingPane(mode)
             is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
             is RemoteUiState.Success -> CatalogScreen(
                 container = container,
-                title = "آثار مرتبط",
+                title = tr("آثار مرتبط"),
                 kind = CatalogKind.GENRE,
                 onOpenItem = onOpenItem,
                 itemsOverride = state.data,

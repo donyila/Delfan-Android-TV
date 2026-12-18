@@ -1,5 +1,6 @@
 package com.delfan.tv.data.tvdb
 
+import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
@@ -106,6 +107,35 @@ class TvdbApplierTest {
         assertNull(result.backdropUrl)
         assertNull(result.logoUrl)
         assertEquals("555", result.tvdbId)
+    }
+
+    @Test
+    fun explicitRuleMetaPosterIsNeverUsedWhenDelfanPosterExists() {
+        // Even when TVDB returns a posterUrl, the main poster output stays Delfan.
+        val tvdbMetaWithPoster = meta(poster = "https://tvdb.example/should-never-be-main-poster.jpg")
+        val result = TvdbApplier.apply(delfanItem(), tvdbMetaWithPoster)
+
+        assertEquals("http://delfan.example/poster.jpg", result.posterUrl)
+        assertEquals("http://delfan.example/poster.jpg", result.delfanPosterUrl)
+        assertEquals(listOf("http://delfan.example/poster.jpg"), ArtworkSelection.poster(result))
+        assertEquals("https://tvdb.example/should-never-be-main-poster.jpg", tvdbMetaWithPoster.posterUrl)
+    }
+
+    @Test
+    fun missingDelfanPosterShowsPlaceholderAndNeverFallsBackToTvdbPoster() {
+        val noDelfanPoster = delfanItem().copy(
+            posterUrl = null,
+            delfanPosterUrl = null,
+            artworkUrl = null,
+            delfanArtworkUrl = null,
+        )
+        val result = TvdbApplier.apply(noDelfanPoster, meta(poster = "https://tvdb.example/poster.jpg"))
+
+        assertEquals(null, result.posterUrl)
+        assertEquals(null, result.delfanPosterUrl)
+        assertEquals(emptyList<String>(), ArtworkSelection.poster(result))
+        assertEquals("https://tvdb.example/bg.jpg", result.backdropUrl)
+        assertEquals("https://tvdb.example/logo.png", result.logoUrl)
     }
 
     @Test

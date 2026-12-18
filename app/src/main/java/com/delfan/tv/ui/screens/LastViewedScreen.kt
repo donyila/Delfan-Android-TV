@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.LastViewedEntry
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.repository.DataMode
@@ -65,12 +67,12 @@ fun LastViewedScreen(
             .padding(horizontal = 40.dp, vertical = 20.dp),
     ) {
         ScreenHeading(
-            title = "آخرین بازدیدها",
-            subtitle = "${entries.size.toPersianDigits()} عنوان",
+            title = tr("آخرین بازدیدها"),
+            subtitle = trf("{0} عنوان", entries.size.toLocalizedDigits()),
         )
         if (entries.isEmpty()) {
             Text(
-                text = "هنوز عنوانی مشاهده نکرده‌اید. پس از باز کردن یا پخش هر عنوان، اینجا نمایش داده می‌شود.",
+                text = tr("هنوز عنوانی مشاهده نکرده‌اید. پس از باز کردن یا پخش هر عنوان، اینجا نمایش داده می‌شود."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )

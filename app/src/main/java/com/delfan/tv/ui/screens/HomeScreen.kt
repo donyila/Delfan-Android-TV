@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -64,7 +66,7 @@ import com.delfan.tv.AppContainer
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
 import com.delfan.tv.common.isPlayableTrailerUrl
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Collection
 import com.delfan.tv.domain.model.HomeContent
 import com.delfan.tv.domain.model.MediaItem
@@ -232,7 +234,7 @@ internal fun HomeContentPane(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "ادامه تماشا",
+                                text = tr("ادامه تماشا"),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = DelfanPalette.TextPrimary,
                             )
@@ -272,7 +274,7 @@ internal fun HomeContentPane(
                     else -> null
                 }
                 SectionRow(
-                    title = row.title,
+                    title = tr(row.title),
                     items = row.items,
                     onItemClick = onOpenItem,
                     onSeeAll = seeAll,
@@ -287,7 +289,7 @@ internal fun HomeContentPane(
             if (home.rows.isEmpty() && heroItems.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = "سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند.",
+                        text = tr("سرور دلفان در حال حاضر موردی برای نمایش در صفحه اصلی برنگرداند."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = DelfanPalette.TextSecondary,
                         modifier = Modifier.padding(horizontal = 56.dp, vertical = 24.dp),
@@ -390,7 +392,7 @@ private fun HeroBanner(
     }
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
-    val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
+    val year = item.year.takeIf { it > 0 }?.toString()?.toLocalizedDigits()
     val rating = item.contentRating?.takeIf { it.isNotBlank() }
     val runtime = if (item.type == MediaType.MOVIE) {
         (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
@@ -449,18 +451,18 @@ private fun HeroBanner(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = if (item.type == MediaType.SERIES) "سریال" else "فیلم",
+                    text = if (item.type == MediaType.SERIES) tr("سریال") else tr("فیلم"),
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.Accent,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "دلفان",
+                    text = tr("دلفان"),
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.TextSecondary,
                 )
                 if (mode == DataMode.SAMPLE || item.isSample) {
-                    MetaTag("داده نمونه")
+                    MetaTag(tr("داده نمونه"))
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -521,7 +523,7 @@ private fun HeroBanner(
                     )
                 }
                 if (rating != null) {
-                    MetaTag(if (rating.all { it.isDigit() }) "${rating.toPersianDigits()}+" else rating)
+                    MetaTag(if (rating.all { it.isDigit() }) "${rating.toLocalizedDigits()}+" else rating)
                 }
                 runtime?.let {
                     Text(
@@ -532,7 +534,7 @@ private fun HeroBanner(
                 }
                 seasonCount?.takeIf { it > 0 }?.let {
                     Text(
-                        text = "${it.toPersianDigits()} فصل",
+                        text = trf("{0} فصل", it.toLocalizedDigits()),
                         style = MaterialTheme.typography.labelLarge,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -565,7 +567,7 @@ private fun HeroBanner(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TvButton(
-                    text = if (progress != null) "ادامه پخش" else "پخش",
+                    text = if (progress != null) tr("ادامه پخش") else tr("پخش"),
                     onClick = onPlay,
                     style = TvButtonStyle.Primary,
                     icon = Icons.Filled.PlayArrow,
@@ -573,14 +575,14 @@ private fun HeroBanner(
                     onFocus = onPlayFocused,
                 )
                 TvButton(
-                    text = "جزئیات بیشتر",
+                    text = tr("جزئیات بیشتر"),
                     onClick = onDetails,
                     style = TvButtonStyle.Secondary,
                     icon = Icons.Filled.Info,
                 )
                 if (trailerUrl != null) {
                     TvButton(
-                        text = "تماشای تیزر",
+                        text = tr("تماشای تیزر"),
                         onClick = { onPlayTrailer(trailerUrl) },
                         style = TvButtonStyle.Ghost,
                         icon = Icons.Filled.PlayArrow,

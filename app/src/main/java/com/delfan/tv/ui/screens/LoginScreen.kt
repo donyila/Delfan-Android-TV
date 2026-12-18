@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,10 +48,10 @@ import kotlinx.coroutines.launch
 private enum class LoginField { USERNAME, PASSWORD }
 
 private fun AuthResult.messageText(): String = when (this) {
-    is AuthResult.Success -> message ?: "ورود موفق بود."
-    is AuthResult.InvalidCredentials -> message
-    is AuthResult.Error -> message
-    is AuthResult.Unavailable -> message
+    is AuthResult.Success -> message?.let { tr(it) } ?: tr("ورود موفق بود.")
+    is AuthResult.InvalidCredentials -> tr(message)
+    is AuthResult.Error -> tr(message)
+    is AuthResult.Unavailable -> tr(message)
 }
 
 /** Login UI reconstructed from activity_login; credentials go only to the server. */
@@ -96,53 +97,53 @@ fun LoginScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TvButton(
-                text = "بازگشت",
+                text = tr("بازگشت"),
                 onClick = onBack,
                 style = TvButtonStyle.Ghost,
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
             )
             ScreenHeading(
-                title = "ورود به حساب کاربری",
-                subtitle = "برای ورود، شماره موبایل و رمز عبور خود را وارد کنید",
+                title = tr("ورود به حساب کاربری"),
+                subtitle = tr("برای ورود، شماره موبایل و رمز عبور خود را وارد کنید"),
             )
             Text(
                 text = when {
                     mode == DataMode.SAMPLE ->
-                        "در حالت نمونه، سرور احراز هویت متصل نیست و ورود واقعی انجام نمی‌شود."
+                        tr("در حالت نمونه، سرور احراز هویت متصل نیست و ورود واقعی انجام نمی‌شود.")
                     !insecureAllowed ->
-                        "سرور اصلی دلفان فقط HTTP است و ارسال رمز روی HTTP ناامن است. " +
-                            "تا زمانی که ریسک را صریحاً تأیید نکنید، رمز شما ارسال نمی‌شود."
+                        tr("سرور اصلی دلفان فقط HTTP است و ارسال رمز روی HTTP ناامن است. ") +
+                            tr("تا زمانی که ریسک را صریحاً تأیید نکنید، رمز شما ارسال نمی‌شود.")
                     else ->
-                        "ورود از طریق سرور دلفان انجام می‌شود. رمز فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود؛ " +
-                            "فقط نام کاربری و توکن روی دستگاه به‌صورت رمزنگاری‌شده نگهداری می‌شوند."
+                        tr("ورود از طریق سرور دلفان انجام می‌شود. رمز فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود؛ ") +
+                            tr("فقط نام کاربری و توکن روی دستگاه به‌صورت رمزنگاری‌شده نگهداری می‌شوند.")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.Warning,
             )
             if (mode == DataMode.REMOTE && !insecureAllowed) {
                 TvButton(
-                    text = "تأیید ریسک و اجازه ارسال روی HTTP (ناامن)",
+                    text = tr("تأیید ریسک و اجازه ارسال روی HTTP (ناامن)"),
                     onClick = { settings.setInsecureLoginAllowed(true) },
                 )
             }
             TvTextField(
-                label = "شماره موبایل یا نام کاربری",
+                label = tr("شماره موبایل یا نام کاربری"),
                 value = userName,
-                placeholder = "مثلاً ۰۹۱۲۳۴۵۶۷۸۹",
+                placeholder = tr("مثلاً ۰۹۱۲۳۴۵۶۷۸۹"),
                 active = activeField == LoginField.USERNAME,
                 onClick = { activeField = LoginField.USERNAME },
                 focusRequester = usernameFocus,
             )
             TvTextField(
-                label = "رمز ورود",
+                label = tr("رمز ورود"),
                 value = password,
-                placeholder = "رمز عبور",
+                placeholder = tr("رمز عبور"),
                 active = activeField == LoginField.PASSWORD,
                 onClick = { activeField = LoginField.PASSWORD },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
-                    text = if (busy) "در حال ارسال…" else "ورود",
+                    text = if (busy) tr("در حال ارسال…") else tr("ورود"),
                     onClick = {
                         if (!busy) {
                             activeField = null
@@ -156,7 +157,7 @@ fun LoginScreen(
                     style = TvButtonStyle.Primary,
                 )
                 TvButton(
-                    text = "ثبت‌نام",
+                    text = tr("ثبت‌نام"),
                     onClick = {
                         if (!busy) {
                             activeField = null
@@ -182,7 +183,7 @@ fun LoginScreen(
                 }
             }
             Text(
-                text = "رمز عبور خود را فراموش کرده‌اید؟ بازیابی رمز در این نسخه رابط کاربری ندارد.",
+                text = tr("رمز عبور خود را فراموش کرده‌اید؟ بازیابی رمز در این نسخه رابط کاربری ندارد."),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )
@@ -199,7 +200,7 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = if (activeField == LoginField.USERNAME) "ورود شماره موبایل" else "ورود رمز عبور",
+                    text = if (activeField == LoginField.USERNAME) tr("ورود شماره موبایل") else tr("ورود رمز عبور"),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 val current = if (activeField == LoginField.USERNAME) userName else password

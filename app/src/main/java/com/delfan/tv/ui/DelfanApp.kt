@@ -63,7 +63,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.delfan.tv.DelfanTvApplication
 import com.delfan.tv.R
+import com.delfan.tv.common.AppLocale
+import com.delfan.tv.common.tr
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.navigation.Routes
 import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
@@ -104,12 +107,18 @@ internal val railEntries = listOf(
 
 internal fun shouldShowRail(route: String?): Boolean = route == null || route in Routes.topLevel
 
+/** Content direction: RTL for Persian, LTR for English. The rail shell always stays LTR. */
+internal fun contentLayoutDirection(language: UiLanguage): LayoutDirection =
+    if (language == UiLanguage.ENGLISH) LayoutDirection.Ltr else LayoutDirection.Rtl
+
 @Composable
 fun DelfanApp() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as DelfanTvApplication).container }
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     val showEnglishTitles by container.settings.showEnglishTitles.collectAsStateWithLifecycle()
+    val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
+    val contentDirection = contentLayoutDirection(uiLanguage)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -131,7 +140,7 @@ fun DelfanApp() {
                 )
             }
             CompositionLocalProvider(
-                LocalLayoutDirection provides LayoutDirection.Rtl,
+                LocalLayoutDirection provides contentDirection,
                 LocalTvdbRepository provides container.tvdb,
                 LocalShowEnglishTitles provides showEnglishTitles,
             ) {
@@ -159,7 +168,7 @@ fun DelfanApp() {
                     composable(Routes.MOVIES) {
                         CatalogScreen(
                             container = container,
-                            title = "فیلم‌های سینمایی",
+                            title = tr("فیلم‌های سینمایی"),
                             kind = CatalogKind.MOVIES,
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
                         )
@@ -167,7 +176,7 @@ fun DelfanApp() {
                     composable(Routes.SERIES) {
                         CatalogScreen(
                             container = container,
-                            title = "سریال‌ها",
+                            title = tr("سریال‌ها"),
                             kind = CatalogKind.SERIES,
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
                         )
@@ -185,7 +194,7 @@ fun DelfanApp() {
                         val genreId = entry.arguments?.getString("id").orEmpty()
                         CatalogScreen(
                             container = container,
-                            title = "ژانر",
+                            title = tr("ژانر"),
                             kind = CatalogKind.GENRE,
                             genreId = genreId,
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
@@ -344,7 +353,7 @@ internal fun DelfanRail(
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_delfan_logo),
-                    contentDescription = "دلفان",
+                    contentDescription = tr("دلفان"),
                     colorFilter = ColorFilter.tint(Color.White),
                     modifier = Modifier.size(26.dp),
                 )
@@ -367,7 +376,7 @@ internal fun DelfanRail(
                 }
             }
             Text(
-                text = if (mode == DataMode.REMOTE) "دلفان" else "نمونه",
+                text = if (mode == DataMode.REMOTE) tr("دلفان") else tr("نمونه"),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (mode == DataMode.REMOTE) DelfanPalette.TextMuted else DelfanPalette.Warning,
                 maxLines = 1,
@@ -403,7 +412,7 @@ private fun RailItem(
         ) {
             Icon(
                 imageVector = entry.icon,
-                contentDescription = entry.label,
+                contentDescription = tr(entry.label),
                 tint = if (focused || selected) Color.White else DelfanPalette.TextMuted,
                 modifier = Modifier.size(27.dp),
             )
@@ -431,7 +440,7 @@ private fun RailItem(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = entry.label,
+                    text = tr(entry.label),
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White,
                     maxLines = 1,

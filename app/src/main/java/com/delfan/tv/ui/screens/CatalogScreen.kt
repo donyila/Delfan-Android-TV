@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.PageResult
@@ -184,9 +186,9 @@ private fun PagedCatalog(
                 throw e
             } catch (e: Exception) {
                 if (append) {
-                    loadMoreError = e.message ?: "دریافت صفحه بعد ناموفق بود."
+                    loadMoreError = e.message ?: tr("دریافت صفحه بعد ناموفق بود.")
                 } else {
-                    error = e.message ?: "دریافت اطلاعات ناموفق بود."
+                    error = e.message ?: tr("دریافت اطلاعات ناموفق بود.")
                 }
             } finally {
                 if (append) loadingMore = false else loading = false
@@ -224,7 +226,7 @@ private fun PagedCatalog(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: "دریافت اطلاعات ناموفق بود."
+            error = e.message ?: tr("دریافت اطلاعات ناموفق بود.")
         } finally {
             loading = false
         }
@@ -310,8 +312,8 @@ private fun CatalogContent(
             ScreenHeading(
                 title = title,
                 subtitle = subtitle ?: (
-                    "${items.size.toPersianDigits()} عنوان" +
-                        if (mode == DataMode.REMOTE) " از سرور دلفان" else " نمونه"
+                    trf("{0} عنوان", items.size.toLocalizedDigits()) +
+                        if (mode == DataMode.REMOTE) tr(" از سرور دلفان") else tr(" نمونه")
                     ),
             )
         }
@@ -323,7 +325,7 @@ private fun CatalogContent(
                 ) {
                     item(key = "all") {
                         TvChip(
-                            text = "همه",
+                            text = tr("همه"),
                             selected = selectedGenreId == null,
                             onClick = { onGenreSelected(null) },
                         )
@@ -365,7 +367,7 @@ private fun CatalogContent(
                         .padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    TvButton(text = "تلاش دوباره", onClick = onRetryMore)
+                    TvButton(text = tr("تلاش دوباره"), onClick = onRetryMore)
                 }
             }
         }
@@ -378,7 +380,7 @@ private fun CatalogContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "موردی در این دسته پیدا نشد.",
+                        text = tr("موردی در این دسته پیدا نشد."),
                         style = MaterialTheme.typography.bodyLarge,
                         color = DelfanPalette.TextSecondary,
                     )

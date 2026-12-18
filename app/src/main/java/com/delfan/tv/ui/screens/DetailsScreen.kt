@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +69,7 @@ import com.delfan.tv.common.ArtworkSelection
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
 import com.delfan.tv.common.isPlayableTrailerUrl
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
@@ -116,7 +118,7 @@ fun DetailsScreen(
     var reload by remember { mutableStateOf(0) }
     val state = loadState("details-$mediaId-$mode", mode, reload) {
         val repo = container.catalogFor(mode)
-        val item = repo.item(mediaId) ?: error("این عنوان در سرور پیدا نشد.")
+        val item = repo.item(mediaId) ?: error(tr("این عنوان در سرور پیدا نشد."))
         val genres = runCatching { repo.genres().associate { it.id to it.title } }.getOrDefault(emptyMap())
         val related = runCatching { repo.related(mediaId) }.getOrDefault(emptyList())
         val castMembers = runCatching { repo.titleCast(mediaId) }.getOrDefault(emptyList())
@@ -223,7 +225,7 @@ private fun DetailContent(
     } else {
         itemProgress?.episodeId
     }
-    val playLabel = if (itemProgress != null) "ادامه پخش" else "پخش"
+    val playLabel = if (itemProgress != null) tr("ادامه پخش") else tr("پخش")
 
     LaunchedEffect(item.id) {
         container.settings.recordLastViewed(item.id, item.title, item.type, item.posterUrl)
@@ -263,36 +265,36 @@ private fun DetailContent(
                                     repo.setFavorite(item.id, target).onSuccess {
                                         remoteFavoriteOverride = target
                                         notice = if (target) {
-                                            "به لیست تماشای من در حساب سرور اضافه شد."
+                                            tr("به لیست تماشای من در حساب سرور اضافه شد.")
                                         } else {
-                                            "از لیست تماشای من در حساب سرور حذف شد."
+                                            tr("از لیست تماشای من در حساب سرور حذف شد.")
                                         }
                                     }.onFailure { error ->
-                                        notice = error.message ?: "تغییر علاقه‌مندی ناموفق بود."
+                                        notice = error.message ?: tr("تغییر علاقه‌مندی ناموفق بود.")
                                     }
                                 } else {
                                     container.settings.toggleFavorite(item.id)
                                     notice = if (!isFavorite) {
-                                        "به لیست تماشای من اضافه شد (ذخیره محلی؛ برای همگام‌سازی وارد حساب شوید)."
+                                        tr("به لیست تماشای من اضافه شد (ذخیره محلی؛ برای همگام‌سازی وارد حساب شوید).")
                                     } else {
-                                        "از لیست تماشای من حذف شد."
+                                        tr("از لیست تماشای من حذف شد.")
                                     }
                                 }
                             }
                         } else {
                             container.settings.toggleFavorite(item.id)
-                            notice = if (isFavorite) "از لیست تماشای من حذف شد." else "به لیست تماشای من اضافه شد."
+                            notice = if (isFavorite) tr("از لیست تماشای من حذف شد.") else tr("به لیست تماشای من اضافه شد.")
                         }
                     },
                     onToggleLike = {
                         val target = if (isLiked) null else 1
                         container.settings.setReaction(item.id, target)
-                        notice = if (target == 1) "پسندیدن شما ذخیره شد." else "پسندیدن شما برداشته شد."
+                        notice = if (target == 1) tr("پسندیدن شما ذخیره شد.") else tr("پسندیدن شما برداشته شد.")
                     },
                     onToggleDislike = {
                         val target = if (isDisliked) null else -1
                         container.settings.setReaction(item.id, target)
-                        notice = if (target == -1) "نپسندیدن شما ذخیره شد." else "نپسندیدن شما برداشته شد."
+                        notice = if (target == -1) tr("نپسندیدن شما ذخیره شد.") else tr("نپسندیدن شما برداشته شد.")
                     },
                     onPlayTrailer = { url -> onPlayTrailer(item.id, url) },
                 )
@@ -342,7 +344,7 @@ private fun DetailContent(
                 item(key = "cast") {
                     Column(modifier = Modifier.padding(top = 16.dp)) {
                         Text(
-                            text = "بازیگران و عوامل",
+                            text = tr("بازیگران و عوامل"),
                             style = MaterialTheme.typography.titleLarge,
                             color = DelfanPalette.TextPrimary,
                             modifier = Modifier.padding(horizontal = 56.dp),
@@ -375,7 +377,7 @@ private fun DetailContent(
             if (related.isNotEmpty()) {
                 item(key = "related") {
                     SectionRow(
-                        title = "عناوین مرتبط",
+                        title = tr("عناوین مرتبط"),
                         items = related,
                         onItemClick = onOpenItem,
                         startPadding = 56,
@@ -414,7 +416,7 @@ private fun DetailsHero(
     val logoRequest = remember(context, logoUrl) {
         ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()
     }
-    val year = item.year.takeIf { it > 0 }?.toString()?.toPersianDigits()
+    val year = item.year.takeIf { it > 0 }?.toString()?.toLocalizedDigits()
     val rating = item.contentRating?.takeIf { it.isNotBlank() }
     val duration = (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
     val seasonCount = if (item.type == MediaType.SERIES) {
@@ -471,17 +473,17 @@ private fun DetailsHero(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = if (item.type == MediaType.SERIES) "سریال" else "فیلم",
+                    text = if (item.type == MediaType.SERIES) tr("سریال") else tr("فیلم"),
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.Accent,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "دلفان",
+                    text = tr("دلفان"),
                     style = MaterialTheme.typography.labelLarge,
                     color = DelfanPalette.TextSecondary,
                 )
-                if (item.isSample) MetaTag("داده نمونه")
+                if (item.isSample) MetaTag(tr("داده نمونه"))
                 item.status?.takeIf { it.isNotBlank() }?.let { MetaTag(it) }
             }
 
@@ -542,7 +544,7 @@ private fun DetailsHero(
                     )
                 }
                 if (rating != null) {
-                    MetaTag(if (rating.all { it.isDigit() }) "${rating.toPersianDigits()}+" else rating)
+                    MetaTag(if (rating.all { it.isDigit() }) "${rating.toLocalizedDigits()}+" else rating)
                 }
                 if (duration != null) {
                     Text(
@@ -553,7 +555,7 @@ private fun DetailsHero(
                 }
                 seasonCount?.takeIf { it > 0 }?.let {
                     Text(
-                        text = "${it.toPersianDigits()} فصل",
+                        text = trf("{0} فصل", it.toLocalizedDigits()),
                         style = MaterialTheme.typography.labelLarge,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -592,7 +594,7 @@ private fun DetailsHero(
                         )
                     }
                     Text(
-                        text = "${(progress.fraction * 100).toInt().toPersianDigits()}٪ تماشا شده",
+                        text = trf("{0}٪ تماشا شده", (progress.fraction * 100).toInt().toLocalizedDigits()),
                         style = MaterialTheme.typography.labelMedium,
                         color = DelfanPalette.TextSecondary,
                     )
@@ -612,26 +614,26 @@ private fun DetailsHero(
                 )
                 CircleActionButton(
                     icon = if (isFavorite) Icons.Filled.Check else Icons.Filled.Add,
-                    label = "لیست من",
+                    label = tr("لیست من"),
                     selected = isFavorite,
                     onClick = onToggleFavorite,
                 )
                 CircleActionButton(
                     icon = Icons.Filled.ThumbUp,
-                    label = "پسندیدم",
+                    label = tr("پسندیدم"),
                     selected = isLiked,
                     onClick = onToggleLike,
                 )
                 CircleActionButton(
                     icon = Icons.Filled.ThumbDown,
-                    label = "نپسندیدم",
+                    label = tr("نپسندیدم"),
                     selected = isDisliked,
                     onClick = onToggleDislike,
                 )
                 if (trailerUrl != null) {
                     CircleActionButton(
                         icon = Icons.Filled.PlayArrow,
-                        label = "تیزر",
+                        label = tr("تیزر"),
                         onClick = { onPlayTrailer(trailerUrl) },
                     )
                 }
@@ -660,18 +662,18 @@ private fun DetailsInfo(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "داستان",
+                text = tr("داستان"),
                 style = MaterialTheme.typography.titleMedium,
                 color = DelfanPalette.TextPrimary,
             )
             Text(
-                text = overview.ifBlank { "توضیحی برای این عنوان ثبت نشده است." },
+                text = overview.ifBlank { tr("توضیحی برای این عنوان ثبت نشده است.") },
                 style = MaterialTheme.typography.bodyLarge,
                 color = DelfanPalette.TextPrimary.copy(alpha = 0.92f),
             )
             item.originalTitle?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    text = "نام اصلی: $it",
+                    text = trf("نام اصلی: {0}", it),
                     style = MaterialTheme.typography.labelMedium,
                     color = DelfanPalette.TextMuted,
                 )
@@ -682,30 +684,30 @@ private fun DetailsInfo(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (actors.isNotEmpty()) {
-                InfoLine("بازیگران", actors.take(6).joinToString("، "))
+                InfoLine(tr("بازیگران"), actors.take(6).joinToString(tr("، ")))
             }
             if (genreNames.isNotEmpty()) {
-                InfoLine("ژانرها", genreNames.joinToString("، "))
+                InfoLine(tr("ژانرها"), genreNames.joinToString(tr("، ")))
             }
             if (countries.isNotEmpty()) {
-                InfoLine("کشور سازنده", countries.joinToString("، "))
+                InfoLine(tr("کشور سازنده"), countries.joinToString(tr("، ")))
             }
             item.contentRating?.takeIf { it.isNotBlank() }?.let {
-                InfoLine("رده سنی", if (it.all { ch -> ch.isDigit() }) "${it.toPersianDigits()}+" else it)
+                InfoLine(tr("رده سنی"), if (it.all { ch -> ch.isDigit() }) "${it.toLocalizedDigits()}+" else it)
             }
             (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }?.let {
                 InfoLine(
-                    if (item.type == MediaType.SERIES) "مدت هر قسمت" else "مدت زمان",
+                    if (item.type == MediaType.SERIES) tr("مدت هر قسمت") else tr("مدت زمان"),
                     formatMinutes(it),
                 )
             }
             if (item.type == MediaType.SERIES) {
                 (item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 })?.let {
-                    InfoLine("تعداد فصل", "${it.toPersianDigits()} فصل")
+                    InfoLine(tr("تعداد فصل"), trf("{0} فصل", it.toLocalizedDigits()))
                 }
             }
             item.dubbing?.takeIf { it.isNotBlank() }?.let {
-                InfoLine("صداگذاری", it)
+                InfoLine(tr("صداگذاری"), it)
             }
         }
     }
@@ -746,13 +748,13 @@ private fun EpisodesHeader(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "قسمت‌ها",
+                text = tr("قسمت‌ها"),
                 style = MaterialTheme.typography.headlineMedium,
                 color = DelfanPalette.TextPrimary,
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "انتخاب فصل",
+                text = tr("انتخاب فصل"),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )
@@ -763,7 +765,7 @@ private fun EpisodesHeader(
         ) {
             items(seasons, key = { it.number }) { season ->
                 TvChip(
-                    text = "فصل ${season.number.toPersianDigits()}",
+                    text = trf("فصل {0}", season.number.toLocalizedDigits()),
                     selected = season.number == currentSeasonNumber,
                     onClick = { onSelectSeason(season.number) },
                 )
@@ -801,7 +803,7 @@ private fun EpisodeRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = episode.number.toPersianDigits(),
+                text = episode.number.toLocalizedDigits(),
                 style = MaterialTheme.typography.headlineMedium,
                 color = DelfanPalette.TextSecondary,
                 textAlign = TextAlign.Center,
@@ -815,7 +817,7 @@ private fun EpisodeRow(
             ) {
                 PosterArt(
                     item = item,
-                    title = "قسمت ${episode.number.toPersianDigits()}",
+                    title = trf("قسمت {0}", episode.number.toLocalizedDigits()),
                     aspectRatio = 16f / 9f,
                     modifier = Modifier.fillMaxWidth(),
                     imageCandidates = ArtworkSelection.episode(item, episode),
@@ -833,7 +835,7 @@ private fun EpisodeRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = episode.title.ifBlank { "قسمت ${episode.number.toPersianDigits()}" },
+                        text = episode.title.ifBlank { trf("قسمت {0}", episode.number.toLocalizedDigits()) },
                         style = MaterialTheme.typography.titleMedium,
                         color = DelfanPalette.TextPrimary,
                         maxLines = 1,
@@ -894,7 +896,7 @@ private fun BackCircleButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Filled.Close,
-            contentDescription = "بازگشت",
+            contentDescription = tr("بازگشت"),
             tint = Color.White,
             modifier = Modifier.size(22.dp),
         )

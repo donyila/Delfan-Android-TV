@@ -21,9 +21,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.delfan.tv.common.tr
 import com.delfan.tv.ui.theme.DelfanPalette
 
-private val letterRows = listOf(
+enum class KeyboardLanguage { PERSIAN, ENGLISH }
+
+private val persianLetterRows = listOf(
     listOf("ا", "ب", "پ", "ت", "ث", "ج", "چ", "ح"),
     listOf("خ", "د", "ذ", "ر", "ز", "ژ", "س", "ش"),
     listOf("ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق"),
@@ -32,8 +35,14 @@ private val letterRows = listOf(
     listOf("۵", "۶", "۷", "۸", "۹"),
 )
 
+private val englishLetterRows = listOf(
+    listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
+    listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
+    listOf("Z", "X", "C", "V", "B", "N", "M"),
+)
+
 /**
- * Fully D-pad driven Persian on-screen keyboard.
+ * Fully D-pad driven on-screen keyboard with Persian and English layouts.
  * No physical keyboard or touch screen is required.
  */
 @Composable
@@ -44,30 +53,46 @@ fun OnScreenKeyboard(
     modifier: Modifier = Modifier,
     onDone: (() -> Unit)? = null,
     firstFocus: FocusRequester? = null,
+    language: KeyboardLanguage = KeyboardLanguage.PERSIAN,
 ) {
+    val rows = if (language == KeyboardLanguage.ENGLISH) englishLetterRows else persianLetterRows
+    val keyWidth = if (language == KeyboardLanguage.ENGLISH) 42.dp else 42.dp
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        letterRows.forEachIndexed { rowIndex, row ->
+        rows.forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEachIndexed { index, key ->
                     TvKey(
                         label = key,
-                        modifier = Modifier.width(42.dp),
+                        modifier = Modifier.width(keyWidth),
                         focusRequester = if (rowIndex == 0 && index == 0) firstFocus else null,
                         onClick = { onKey(key) },
                     )
                 }
             }
         }
+        val englishKeys = language == KeyboardLanguage.ENGLISH
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TvKey(label = "فاصله", modifier = Modifier.width(84.dp), onClick = { onKey(" ") })
-            TvKey(label = "حذف", modifier = Modifier.width(64.dp), onClick = onBackspace)
-            TvKey(label = "پاک کردن", modifier = Modifier.width(96.dp), onClick = onClear)
+            TvKey(
+                label = if (englishKeys) "Space" else tr("فاصله"),
+                modifier = Modifier.width(84.dp),
+                onClick = { onKey(" ") },
+            )
+            TvKey(
+                label = if (englishKeys) "Backspace" else tr("حذف"),
+                modifier = Modifier.width(if (englishKeys) 92.dp else 72.dp),
+                onClick = onBackspace,
+            )
+            TvKey(
+                label = if (englishKeys) "Clear" else tr("پاک کردن"),
+                modifier = Modifier.width(if (englishKeys) 80.dp else 104.dp),
+                onClick = onClear,
+            )
             if (onDone != null) {
                 TvKey(
-                    label = "تأیید",
+                    label = if (englishKeys) "Done" else tr("تأیید"),
                     modifier = Modifier.width(80.dp),
                     highlighted = true,
                     onClick = onDone,
@@ -158,7 +183,7 @@ fun QueryDisplay(query: String, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            text = query.ifEmpty { "نام فیلم، سریال یا بازیگر را جستجو کنید…" },
+            text = query.ifEmpty { tr("نام فیلم، سریال یا بازیگر را جستجو کنید…") },
             style = MaterialTheme.typography.bodyLarge,
             color = if (query.isEmpty()) DelfanPalette.TextMuted else DelfanPalette.TextPrimary,
             maxLines = 1,

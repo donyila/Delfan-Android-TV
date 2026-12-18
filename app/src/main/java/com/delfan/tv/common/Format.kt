@@ -21,11 +21,11 @@ fun formatMinutes(minutes: Int): String {
 }
 
 fun formatImdb(value: Double?): String =
-    value?.let { String.format("%.1f", it).toPersianDigits() } ?: "—"
+    value?.let { String.format("%.1f", it).toLocalizedDigits() } ?: "—"
 
 fun formatMillis(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
-    return "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}".toPersianDigits()
+    return "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}".toLocalizedDigits()
 }

@@ -2,12 +2,14 @@ package com.delfan.tv.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.delfan.tv.common.AppLocale
 import com.delfan.tv.common.LastViewedLogic
 import com.delfan.tv.domain.model.LastViewedEntry
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.repository.DataMode
 import com.delfan.tv.domain.repository.SettingsRepository
+import com.delfan.tv.domain.repository.UiLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,6 +62,19 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
 
     private val _showEnglishTitles = MutableStateFlow(prefs.getBoolean(KEY_ENGLISH_TITLES, false))
     override val showEnglishTitles: StateFlow<Boolean> = _showEnglishTitles.asStateFlow()
+
+    private val _uiLanguage = MutableStateFlow(
+        if (prefs.getString(KEY_UI_LANGUAGE, UiLanguage.PERSIAN.name) == UiLanguage.ENGLISH.name) {
+            UiLanguage.ENGLISH
+        } else {
+            UiLanguage.PERSIAN
+        }
+    )
+    override val uiLanguage: StateFlow<UiLanguage> = _uiLanguage.asStateFlow()
+
+    init {
+        AppLocale.current = _uiLanguage.value
+    }
 
     override fun setSubtitleScale(scale: Float) {
         _subtitleScale.value = scale
@@ -164,6 +179,12 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         prefs.edit().putBoolean(KEY_ENGLISH_TITLES, enabled).apply()
     }
 
+    override fun setUiLanguage(language: UiLanguage) {
+        _uiLanguage.value = language
+        AppLocale.current = language
+        prefs.edit().putString(KEY_UI_LANGUAGE, language.name).apply()
+    }
+
     private fun persistProgress(list: List<WatchProgress>) {
         val array = JSONArray()
         list.forEach { p ->
@@ -243,6 +264,7 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_DATA_MODE = "data_mode"
         const val KEY_INSECURE_LOGIN = "insecure_login_allowed"
         const val KEY_ENGLISH_TITLES = "show_english_titles"
+        const val KEY_UI_LANGUAGE = "ui_language"
         const val KEY_LAST_VIEWED = "last_viewed"
     }
 }

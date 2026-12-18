@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.toLocalizedDigits
+import com.delfan.tv.common.trf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +36,11 @@ fun CollectionDetailScreen(
             val (collection, items) = state.data
             CatalogScreen(
                 container = container,
-                title = collection?.title ?: "کالکشن",
+                title = collection?.title ?: tr("کالکشن"),
                 kind = CatalogKind.GENRE,
                 genreId = collectionId,
                 onOpenItem = onOpenItem,
-                subtitle = collection?.description?.takeIf { it.isNotBlank() } ?: "${items.size} عنوان",
+                subtitle = collection?.description?.takeIf { it.isNotBlank() } ?: trf("{0} عنوان", items.size.toLocalizedDigits()),
                 itemsOverride = items,
             )
         }

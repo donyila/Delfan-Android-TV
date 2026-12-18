@@ -1,5 +1,8 @@
 package com.delfan.tv.data.tvdb
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -125,9 +128,9 @@ class TvdbDiagnosticsTracker(
             touchSuccess()
         } else {
             authFailures++
-            lastTvdbError = "ورود به TVDB ناموفق بود${errorSuffix(error)}"
+            lastTvdbError = tr("ورود به TVDB ناموفق بود") + errorSuffix(error)
         }
-        lastResult = if (success) "ورود به TVDB موفق بود." else "ورود به TVDB ناموفق بود."
+        lastResult = if (success) tr("ورود به TVDB موفق بود.") else tr("ورود به TVDB ناموفق بود.")
         publish()
         TvdbLog.d("auth result=${if (success) "success" else "failure"} error=${error ?: "-"}")
     }
@@ -140,7 +143,7 @@ class TvdbDiagnosticsTracker(
             touchSuccess()
         } else {
             searchFailures++
-            lastTvdbError = "جست‌وجوی TVDB ناموفق بود${errorSuffix(error)}"
+            lastTvdbError = tr("جست‌وجوی TVDB ناموفق بود") + errorSuffix(error)
         }
         publish()
         TvdbLog.d("search result=${if (success) "success" else "failure"} error=${error ?: "-"}")
@@ -154,7 +157,7 @@ class TvdbDiagnosticsTracker(
             touchSuccess()
         } else {
             extendedFailures++
-            lastTvdbError = "دریافت اطلاعات کامل TVDB ناموفق بود${errorSuffix(error)}"
+            lastTvdbError = tr("دریافت اطلاعات کامل TVDB ناموفق بود") + errorSuffix(error)
         }
         publish()
         TvdbLog.d("extended result=${if (success) "success" else "failure"} error=${error ?: "-"}")
@@ -180,7 +183,7 @@ class TvdbDiagnosticsTracker(
         saveSet(KEY_LOGO, withLogo)
         saveSet(KEY_BACKDROP, withBackdrop)
         saveSet(KEY_POSTER, withPoster)
-        lastResult = "تطبیق موفق: $mediaId ← TVDB ${meta.tvdbId}"
+        lastResult = trf("تطبیق موفق: {0} ← TVDB {1}", mediaId, meta.tvdbId)
         touchSuccess()
         publish()
     }
@@ -199,7 +202,7 @@ class TvdbDiagnosticsTracker(
         saveSet(KEY_LOGO, withLogo)
         saveSet(KEY_BACKDROP, withBackdrop)
         saveSet(KEY_POSTER, withPoster)
-        lastResult = "تطبیق پیدا نشد: $mediaId"
+        lastResult = trf("تطبیق پیدا نشد: {0}", mediaId)
         publish()
     }
 

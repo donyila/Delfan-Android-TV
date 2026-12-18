@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,7 @@ fun SupportScreen(container: AppContainer) {
                 .padding(horizontal = 40.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ScreenHeading(title = "پشتیبانی و اطلاعیه‌ها", subtitle = "راه‌های ارتباطی و اخبار دلفان")
+            ScreenHeading(title = tr("پشتیبانی و اطلاعیه‌ها"), subtitle = tr("راه‌های ارتباطی و اخبار دلفان"))
 
             Column(
                 modifier = Modifier
@@ -59,27 +60,27 @@ fun SupportScreen(container: AppContainer) {
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = "ارتباط با پشتیبانی", style = MaterialTheme.typography.titleLarge)
+                Text(text = tr("ارتباط با پشتیبانی"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "آیدی تلگرام پشتیبانی: Delfan_sup@\nکانال اطلاع‌رسانی: t.me/apkclub@",
+                    text = tr("آیدی تلگرام پشتیبانی: Delfan_sup@\nکانال اطلاع‌رسانی: t.me/apkclub@"),
                     style = MaterialTheme.typography.bodyLarge,
                     color = DelfanPalette.TextPrimary,
                 )
                 Text(
                     text = if (mode == DataMode.REMOTE) {
-                        "اطلاعیه‌ها از سرور دلفان دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است."
+                        tr("اطلاعیه‌ها از سرور دلفان دریافت شدند. ارسال تیکت و درخواست فیلم در این نسخه پیاده‌سازی نشده است.")
                     } else {
-                        "در حالت نمونه سرور متصل نیست؛ فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند."
+                        tr("در حالت نمونه سرور متصل نیست؛ فرم تیکت فعال نیست و پیام‌ها ارسال نمی‌شوند.")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = DelfanPalette.TextSecondary,
                 )
             }
 
-            Text(text = "اطلاعیه‌ها", style = MaterialTheme.typography.titleLarge)
+            Text(text = tr("اطلاعیه‌ها"), style = MaterialTheme.typography.titleLarge)
             if (state.data.isEmpty()) {
                 Text(
-                    text = "اطلاعیه‌ای از سرور دریافت نشد.",
+                    text = tr("اطلاعیه‌ای از سرور دریافت نشد."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = DelfanPalette.TextSecondary,
                 )
@@ -109,8 +110,8 @@ fun SupportScreen(container: AppContainer) {
             }
 
             Text(
-                text = "راهنمای کنترل از راه دور: با کلیدهای جهت‌دار حرکت کنید، با OK انتخاب کنید و با Back به صفحه قبل برگردید. " +
-                    "در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند.",
+                text = tr("راهنمای کنترل از راه دور: با کلیدهای جهت‌دار حرکت کنید، با OK انتخاب کنید و با Back به صفحه قبل برگردید. ") +
+                    tr("در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند."),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
                 modifier = Modifier.padding(bottom = 20.dp),

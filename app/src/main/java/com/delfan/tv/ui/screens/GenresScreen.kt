@@ -1,5 +1,6 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,8 +71,8 @@ fun GenresScreen(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 ScreenHeading(
-                    title = "ژانرها",
-                    subtitle = if (mode == DataMode.REMOTE) "ژانرهای دریافتی از سرور دلفان" else "فیلم و سریال نمونه براساس ژانر",
+                    title = tr("ژانرها"),
+                    subtitle = if (mode == DataMode.REMOTE) tr("ژانرهای دریافتی از سرور دلفان") else tr("فیلم و سریال نمونه براساس ژانر"),
                 )
             }
             items(state.data, key = { it.id }) { genre ->

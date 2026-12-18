@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +48,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.delfan.tv.common.ArtworkSelection
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.WatchProgress
@@ -266,7 +270,9 @@ fun PosterCard(
     Column(modifier = modifier.then(sizeModifier)) {
         TvFocusable(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = enriched.title },
             shape = shape,
             focusedScale = 1.08f,
             background = Color.Transparent,
@@ -295,7 +301,7 @@ fun PosterCard(
             )
             Text(
                 text = (enriched.year.takeIf { it > 0 } ?: item.year.takeIf { it > 0 })
-                    ?.toString()?.toPersianDigits().orEmpty(),
+                    ?.toString()?.toLocalizedDigits().orEmpty(),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
                 maxLines = 1,
@@ -375,8 +381,8 @@ fun ContinueWatchingCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val sub = progress.subtitle
-                    ?: progress.episodeNumber?.let { "قسمت ${it.toPersianDigits()}" }
-                    ?: "${(progress.fraction * 100).toInt().toPersianDigits()}٪ تماشا شده"
+                    ?: progress.episodeNumber?.let { trf("قسمت {0}", it.toLocalizedDigits()) }
+                    ?: trf("{0}٪ تماشا شده", (progress.fraction * 100).toInt().toLocalizedDigits())
                 Text(
                     text = sub,
                     style = MaterialTheme.typography.labelMedium,

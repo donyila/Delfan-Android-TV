@@ -1,5 +1,7 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.tr
+import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
-import com.delfan.tv.common.toPersianDigits
+import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.repository.AuthResult
 import com.delfan.tv.domain.repository.AuthState
@@ -100,7 +102,7 @@ fun AccountScreen(
             .padding(horizontal = 40.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ScreenHeading(title = "حساب کاربری", subtitle = "وضعیت حساب و اشتراک")
+        ScreenHeading(title = tr("حساب کاربری"), subtitle = tr("وضعیت حساب و اشتراک"))
 
         Column(
             modifier = Modifier
@@ -112,61 +114,61 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (mode == DataMode.SAMPLE) {
-                Text(text = "حالت نمونه فعال است", style = MaterialTheme.typography.titleLarge)
+                Text(text = tr("حالت نمونه فعال است"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "در حالت نمونه، سرور احراز هویت و حساب کاربری متصل نیست. برای ورود، حالت داده را در تنظیمات به «سرور دلفان» تغییر دهید.",
+                    text = tr("در حالت نمونه، سرور احراز هویت و حساب کاربری متصل نیست. برای ورود، حالت داده را در تنظیمات به «سرور دلفان» تغییر دهید."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = DelfanPalette.TextSecondary,
                 )
             } else {
                 when (val state = authState) {
                     is AuthState.Loading -> {
-                        Text(text = "در حال بررسی وضعیت حساب…", style = MaterialTheme.typography.titleLarge)
+                        Text(text = tr("در حال بررسی وضعیت حساب…"), style = MaterialTheme.typography.titleLarge)
                     }
                     is AuthState.Guest -> {
-                        Text(text = "وارد حساب کاربری نشده‌اید", style = MaterialTheme.typography.titleLarge)
+                        Text(text = tr("وارد حساب کاربری نشده‌اید"), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "برای ورود، ثبت‌نام و مشاهده وضعیت اشتراک از دکمه‌های زیر استفاده کنید. اطلاعات ورود فقط به سرور دلفان ارسال می‌شود.",
+                            text = tr("برای ورود، ثبت‌نام و مشاهده وضعیت اشتراک از دکمه‌های زیر استفاده کنید. اطلاعات ورود فقط به سرور دلفان ارسال می‌شود."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.TextSecondary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            TvButton(text = "ورود به حساب کاربری", onClick = onLogin, style = TvButtonStyle.Primary)
-                            TvButton(text = "ثبت‌نام", onClick = onLogin)
+                            TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary)
+                            TvButton(text = tr("ثبت‌نام"), onClick = onLogin)
                         }
                     }
                     is AuthState.Unavailable -> {
-                        Text(text = "حساب سرور در دسترس نیست", style = MaterialTheme.typography.titleLarge)
+                        Text(text = tr("حساب سرور در دسترس نیست"), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = state.message,
+                            text = tr(state.message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.TextSecondary,
                         )
                     }
                     is AuthState.Error -> {
-                        Text(text = "وضعیت حساب نیاز به بررسی دارد", style = MaterialTheme.typography.titleLarge)
+                        Text(text = tr("وضعیت حساب نیاز به بررسی دارد"), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = state.message,
+                            text = tr(state.message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.Warning,
                         )
-                        TvButton(text = "ورود به حساب کاربری", onClick = onLogin, style = TvButtonStyle.Primary)
+                        TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary)
                     }
                     is AuthState.Authenticated -> {
                         Text(
-                            text = "حساب: ${state.displayName ?: state.userName}",
+                            text = trf("حساب: {0}", state.displayName ?: state.userName),
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Text(
-                            text = "نام کاربری: ${state.userName}",
+                            text = trf("نام کاربری: {0}", state.userName),
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.TextSecondary,
                         )
                         Text(
-                            text = "وضعیت اشتراک: " + when {
-                                state.subscriptionActive -> "فعال"
+                            text = tr("وضعیت اشتراک: ") + when {
+                                state.subscriptionActive -> tr("فعال")
                                 !state.subscriptionStatus.isNullOrBlank() -> state.subscriptionStatus!!
-                                else -> "نامشخص (برای بررسی، وضعیت حساب را به‌روزرسانی کنید)"
+                                else -> tr("نامشخص (برای بررسی، وضعیت حساب را به‌روزرسانی کنید)")
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = if (state.subscriptionActive) DelfanPalette.Good else DelfanPalette.Warning,
@@ -176,23 +178,23 @@ fun AccountScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TvButton(
-                                text = "به‌روزرسانی وضعیت حساب",
+                                text = tr("به‌روزرسانی وضعیت حساب"),
                                 onClick = {
                                     scope.launch {
                                         message = when (val result = container.auth.refresh()) {
-                                            is AuthResult.Success -> result.message ?: "وضعیت حساب به‌روز شد."
-                                            is AuthResult.InvalidCredentials -> result.message
-                                            is AuthResult.Error -> result.message
-                                            is AuthResult.Unavailable -> result.message
+                                            is AuthResult.Success -> result.message?.let { tr(it) } ?: tr("وضعیت حساب به‌روز شد.")
+                                            is AuthResult.InvalidCredentials -> tr(result.message)
+                                            is AuthResult.Error -> tr(result.message)
+                                            is AuthResult.Unavailable -> tr(result.message)
                                         }
                                     }
                                 },
                             )
                             TvButton(
-                                text = "خروج از حساب",
+                                text = tr("خروج از حساب"),
                                 onClick = {
                                     container.auth.logout()
-                                    message = "از حساب کاربری خارج شدید."
+                                    message = tr("از حساب کاربری خارج شدید.")
                                 },
                                 style = TvButtonStyle.Ghost,
                             )
@@ -204,27 +206,27 @@ fun AccountScreen(
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = if (loggedIn) "علاقه‌مندی‌های حساب سرور" else "علاقه‌مندی‌های این دستگاه",
+                text = if (loggedIn) tr("علاقه‌مندی‌های حساب سرور") else tr("علاقه‌مندی‌های این دستگاه"),
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(
-                text = "${favoriteItems.size.toPersianDigits()} عنوان",
+                text = trf("{0} عنوان", favoriteItems.size.toLocalizedDigits()),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )
             if (!loggedIn && favoriteItems.isNotEmpty()) {
                 TvButton(
-                    text = "پاک کردن علاقه‌مندی‌ها",
+                    text = tr("پاک کردن علاقه‌مندی‌ها"),
                     onClick = {
                         settings.clearFavorites()
-                        message = "فهرست علاقه‌مندی‌های این دستگاه پاک شد."
+                        message = tr("فهرست علاقه‌مندی‌های این دستگاه پاک شد.")
                     },
                     style = TvButtonStyle.Ghost,
                 )
             }
             if (loggedIn) {
                 TvButton(
-                    text = "به‌روزرسانی فهرست",
+                    text = tr("به‌روزرسانی فهرست"),
                     onClick = { remoteReload++ },
                     style = TvButtonStyle.Ghost,
                 )
@@ -233,10 +235,10 @@ fun AccountScreen(
         if (favoriteItems.isEmpty()) {
             val error = (if (loggedIn) remoteFavoritesState else localFavoritesState) as? RemoteUiState.Error
             Text(
-                text = error?.message ?: if (loggedIn) {
-                    "فهرست علاقه‌مندی‌های سرور خالی است یا هنوز دریافت نشده است."
+                text = error?.message?.let { tr(it) } ?: if (loggedIn) {
+                    tr("فهرست علاقه‌مندی‌های سرور خالی است یا هنوز دریافت نشده است.")
                 } else {
-                    "هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌اید. از صفحه جزئیات هر عنوان، دکمه «افزودن به علاقه‌مندی» را انتخاب کنید."
+                    tr("هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌اید. از صفحه جزئیات هر عنوان، دکمه «افزودن به علاقه‌مندی» را انتخاب کنید.")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (error != null) DelfanPalette.Warning else DelfanPalette.TextSecondary,
@@ -253,13 +255,13 @@ fun AccountScreen(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(text = "آخرین بازدیدها", style = MaterialTheme.typography.titleLarge)
+            Text(text = tr("آخرین بازدیدها"), style = MaterialTheme.typography.titleLarge)
             if (progress.isNotEmpty()) {
                 TvButton(
-                    text = "پاک کردن تاریخچه",
+                    text = tr("پاک کردن تاریخچه"),
                     onClick = {
                         settings.clearProgress()
-                        message = "تاریخچه آخرین بازدیدها پاک شد."
+                        message = tr("تاریخچه آخرین بازدیدها پاک شد.")
                     },
                     style = TvButtonStyle.Ghost,
                 )
@@ -267,7 +269,7 @@ fun AccountScreen(
         }
         if (progress.isEmpty()) {
             Text(
-                text = "تاریخچه تماشا خالی است. پس از پخش هر عنوان، ادامه تماشا اینجا نمایش داده می‌شود.",
+                text = tr("تاریخچه تماشا خالی است. پس از پخش هر عنوان، ادامه تماشا اینجا نمایش داده می‌شود."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
             )
@@ -288,7 +290,7 @@ fun AccountScreen(
 
         message?.let {
             Text(
-                text = it,
+                text = tr(it),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.Accent,
                 modifier = Modifier.padding(bottom = 16.dp),
