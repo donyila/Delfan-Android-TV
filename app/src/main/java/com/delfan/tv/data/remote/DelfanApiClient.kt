@@ -88,7 +88,7 @@ class DelfanApiClient(
             "token" to if (attach) stored?.token.orEmpty() else "",
             "body" to s.body,
             "an" to DelfanProtocol.computeAn(s.q1, s.q2),
-            "langueg" to DelfanProtocol.PERSIAN_LANGUAGE,
+            "langueg" to if (settings.showEnglishTitles.value) "EN" else DelfanProtocol.PERSIAN_LANGUAGE,
             "u_s" to s.nightMode,
             "s_n" to s.txSize.toString(),
             "apname" to DelfanProtocol.APP_NAME,

@@ -291,14 +291,26 @@ object DtoParser {
         val result = ArrayList<CastMember>(array.length())
         for (i in 0 until array.length()) {
             val row = array.optJSONObject(i) ?: continue
-            val id = row.string("id")
+            val id = row.string("id").ifBlank { row.string("cast_id") }
+                .ifBlank { row.string("person_id") }
             val name = row.string("name").ifBlank { row.string("full_name") }
+                .ifBlank { row.string("title") }
             if (name.isBlank()) continue
+            val role = row.string("action_user").ifBlank { row.string("role") }
+                .ifBlank { row.string("character") }
+                .ifBlank { row.string("job") }
+            val imageUrl = row.stringOrNull("pic_url")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("pic")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("image")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("image_url")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("photo")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("thumbnail_url")?.takeIf { it.isNotBlank() }
+                ?: row.stringOrNull("profile_path")?.takeIf { it.isNotBlank() }
             result += CastMember(
                 id = id,
                 name = name,
-                role = row.string("action_user").ifBlank { row.string("role") },
-                imageUrl = row.stringOrNull("pic_url"),
+                role = role,
+                imageUrl = imageUrl,
             )
         }
         return result
@@ -345,7 +357,9 @@ object DtoParser {
         val rawDescription = det.string("description")
         val meta = parseDescription(rawDescription)
         val cleanedDescription = meta.summary ?: cleanDescription(rawDescription)
-        val apiCast = castList(root.array("casts"))
+        val castsArray = root.array("casts").let { if (it.length() > 0) it else root.array("cast") }
+            .let { if (it.length() > 0) it else root.array("cast_list") }
+        val apiCast = castList(castsArray)
         val mergedCast = (apiCast.map { it.name } + meta.cast + meta.directors)
             .map { it.trim() }
             .filter { it.isNotBlank() }

@@ -32,6 +32,19 @@ class DelfanRemoteRepository(
     @Volatile
     private var homeCache: Pair<Long, HomeContent>? = null
 
+    @Volatile
+    private var cachedShowEnglishTitles: Boolean = settings.showEnglishTitles.value
+
+    private fun syncTitleLanguageCache() {
+        val current = settings.showEnglishTitles.value
+        if (current != cachedShowEnglishTitles) {
+            cachedShowEnglishTitles = current
+            homeCache = null
+            detailCache.clear()
+            metadataCache.clear()
+        }
+    }
+
     private suspend fun api(
         file: String,
         action: String,
@@ -51,6 +64,7 @@ class DelfanRemoteRepository(
     }
 
     override suspend fun home(): HomeContent {
+        syncTitleLanguageCache()
         val cached = homeCache
         val now = System.currentTimeMillis()
         if (cached != null && now - cached.first < HOME_CACHE_TTL_MS) return cached.second
@@ -133,6 +147,7 @@ class DelfanRemoteRepository(
     }
 
     suspend fun playbackDetail(id: String): DetailResult? {
+        syncTitleLanguageCache()
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "detials",
@@ -150,6 +165,7 @@ class DelfanRemoteRepository(
      * description metadata). It never replaces playbackDetail for stream links.
      */
     suspend fun metadataDetail(id: String): MediaItem? {
+        syncTitleLanguageCache()
         val now = System.currentTimeMillis()
         metadataCache[id]?.takeIf { now - it.first < METADATA_CACHE_TTL_MS }?.let { return it.second.item }
         val detail = playbackDetail(id) ?: return null
