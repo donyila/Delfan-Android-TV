@@ -142,7 +142,10 @@ fun DelfanApp() {
             container.catalogFor(currentMode).home()
         }
         // Preload Home images via Coil so they are cached for Home.
-        runCatching { preloadHomeImages(context, container, container.settings.dataMode.value) }
+        // Bounded by a timeout so a bad URL/network never traps the user.
+        kotlinx.coroutines.withTimeoutOrNull(8_000) {
+            runCatching { preloadHomeImages(context, container, container.settings.dataMode.value) }
+        }
         // Small minimum display so splash doesn't flash.
         kotlinx.coroutines.delay(300)
         showSplash = false
@@ -531,10 +534,12 @@ private suspend fun preloadHomeImages(
             }
         }
         val loader = coil.Coil.imageLoader(context)
+        // Real preload: execute() awaits download+decode; bounded concurrency;
+        // failures of individual URLs do not abort the rest.
         urls.forEach { url ->
             runCatching {
-                loader.enqueue(
-                    ImageRequest.Builder(context).data(url).build()
+                loader.execute(
+                    coil.request.ImageRequest.Builder(context).data(url).build()
                 )
             }
         }
