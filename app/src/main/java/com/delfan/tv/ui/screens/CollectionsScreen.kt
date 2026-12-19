@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -52,6 +54,7 @@ import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
@@ -79,6 +82,8 @@ fun CollectionsScreen(
     var reloadToken by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
+    val firstCollectionFocus = remember { FocusRequester() }
+    SidebarNavigationFocusTarget(ready = !loading && items.isNotEmpty(), requester = firstCollectionFocus)
 
     fun fetchFirst() {
         loading = true
@@ -163,12 +168,13 @@ fun CollectionsScreen(
                 subtitle = if (mode == DataMode.REMOTE) tr("مجموعه‌های منتخب سرور دلفان") else tr("مجموعه‌های داده نمونه"),
             )
         }
-        items(items, key = { it.id }) { collection ->
+        itemsIndexed(items, key = { _, collection -> collection.id }) { gridIndex, collection ->
             val index = items.indexOf(collection)
             CollectionCard(
                 collection = collection,
                 gradient = collectionGradients[index.mod(collectionGradients.size)],
                 onClick = { onOpenCollection(collection) },
+                focusRequester = if (gridIndex == 0) firstCollectionFocus else null,
             )
         }
         if (loadingMore) {
@@ -207,6 +213,7 @@ private fun CollectionCard(
     collection: Collection,
     gradient: List<Color>,
     onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
     val context = LocalContext.current
     val request = remember(context, collection.posterUrl) {
@@ -215,6 +222,7 @@ private fun CollectionCard(
     TvFocusable(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().padding(4.dp),
+        focusRequester = focusRequester,
         shape = RoundedCornerShape(16.dp),
         focusedScale = 1.05f,
         background = DelfanPalette.Surface,

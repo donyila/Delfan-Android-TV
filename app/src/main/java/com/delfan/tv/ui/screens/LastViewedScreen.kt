@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -28,6 +31,7 @@ import com.delfan.tv.ui.components.PosterCard
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
@@ -40,6 +44,8 @@ fun LastViewedScreen(
     val mode by settings.dataMode.collectAsStateWithLifecycle()
     val entries by settings.lastViewed.collectAsStateWithLifecycle()
     val entryIds = entries.map { it.mediaId }
+    val firstItemFocus = remember { FocusRequester() }
+    SidebarNavigationFocusTarget(ready = entries.isNotEmpty(), requester = firstItemFocus)
 
     val itemsState = loadState("last-viewed-resolve-$mode-${entryIds.joinToString(",")}", mode, 0) {
         val repo = container.catalogFor(mode)
@@ -84,7 +90,7 @@ fun LastViewedScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(entries, key = { it.mediaId }) { entry ->
+                itemsIndexed(entries, key = { _, entry -> entry.mediaId }) { index, entry ->
                     val item = resolved[entry.mediaId]
                         ?: MediaItem(
                             id = entry.mediaId,
@@ -97,6 +103,7 @@ fun LastViewedScreen(
                         item = item,
                         onClick = { onOpenItem(item) },
                         width = null,
+                        focusRequester = if (index == 0) firstItemFocus else null,
                     )
                 }
             }

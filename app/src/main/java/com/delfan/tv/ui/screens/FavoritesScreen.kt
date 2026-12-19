@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -37,6 +39,7 @@ import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.launch
 
@@ -78,6 +81,18 @@ fun FavoritesScreen(
         else -> (localFavoritesState as? RemoteUiState.Success)?.data.orEmpty()
     }
     val favoriteState = if (loggedIn) remoteFavoritesState else localFavoritesState
+    val firstItemFocus = remember { FocusRequester() }
+    val refreshButtonFocus = remember { FocusRequester() }
+    val favoriteFocusSettled = when {
+        loggedIn -> remoteFavoritesState !is RemoteUiState.Loading
+        else -> localFavoritesState !is RemoteUiState.Loading
+    }
+    val favoriteFirstRequester = when {
+        favoriteItems.isNotEmpty() -> firstItemFocus
+        loggedIn && favoriteFocusSettled -> refreshButtonFocus
+        else -> null
+    }
+    SidebarNavigationFocusTarget(ready = favoriteFirstRequester != null, requester = favoriteFirstRequester)
 
     Column(
         modifier = Modifier
@@ -121,12 +136,17 @@ fun FavoritesScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(favoriteItems, key = { it.id }) { item ->
+                itemsIndexed(favoriteItems, key = { _, item -> item.id }) { index, item ->
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        PosterCard(item = item, onClick = { onOpenItem(item) }, width = null)
+                        PosterCard(
+                            item = item,
+                            onClick = { onOpenItem(item) },
+                            width = null,
+                            focusRequester = if (index == 0) firstItemFocus else null,
+                        )
                         TvButton(
                             text = tr("حذف از علاقه‌مندی‌ها"),
                             onClick = {
@@ -161,6 +181,7 @@ fun FavoritesScreen(
                 text = tr("به‌روزرسانی فهرست"),
                 onClick = { remoteReload++ },
                 style = TvButtonStyle.Ghost,
+                focusRequester = refreshButtonFocus,
                 modifier = Modifier.padding(top = 12.dp),
             )
         }

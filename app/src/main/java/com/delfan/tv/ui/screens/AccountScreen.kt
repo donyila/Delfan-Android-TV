@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -42,6 +43,7 @@ import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.launch
 
@@ -61,6 +63,16 @@ fun AccountScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var remoteReload by remember { mutableStateOf(0) }
     val loggedIn = mode == DataMode.REMOTE && authState is AuthState.Authenticated
+    val firstActionFocus = remember { FocusRequester() }
+    val hasFirstAction = mode == DataMode.REMOTE && (
+        authState is AuthState.Guest ||
+            authState is AuthState.Error ||
+            authState is AuthState.Authenticated
+        )
+    SidebarNavigationFocusTarget(
+        ready = hasFirstAction,
+        requester = if (hasFirstAction) firstActionFocus else null,
+    )
 
     val remoteFavoritesState = loadState(
         key = "remote-favorites-$mode-${(authState as? AuthState.Authenticated)?.userName}-$remoteReload",
@@ -133,7 +145,7 @@ fun AccountScreen(
                             color = DelfanPalette.TextSecondary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary)
+                            TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary, focusRequester = firstActionFocus)
                             TvButton(text = tr("ثبت‌نام"), onClick = onLogin)
                         }
                     }
@@ -152,7 +164,7 @@ fun AccountScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = DelfanPalette.Warning,
                         )
-                        TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary)
+                        TvButton(text = tr("ورود به حساب کاربری"), onClick = onLogin, style = TvButtonStyle.Primary, focusRequester = firstActionFocus)
                     }
                     is AuthState.Authenticated -> {
                         Text(
@@ -179,6 +191,7 @@ fun AccountScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TvButton(
                                 text = tr("به‌روزرسانی وضعیت حساب"),
+                                focusRequester = firstActionFocus,
                                 onClick = {
                                     scope.launch {
                                         message = when (val result = container.auth.refresh()) {

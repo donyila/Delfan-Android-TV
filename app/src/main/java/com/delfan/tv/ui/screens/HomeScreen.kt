@@ -40,6 +40,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,12 +91,17 @@ import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.LocalScreenRoute
+import com.delfan.tv.ui.LocalSidebarFocusCoordinator
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
+/** Hero title font size (48.sp -> 40.sp, about 17% smaller). */
+internal val HeroTitleFontSize = 40.sp
 
 @Composable
 fun HomeScreen(
@@ -190,11 +196,38 @@ internal fun HomeContentPane(
         (home.hero + home.rows.flatMap { it.items }).associateBy { it.id }
     }
 
+    val sidebarCoordinator = LocalSidebarFocusCoordinator.current
+    val screenRoute = LocalScreenRoute.current
+    val sidebarPending = sidebarCoordinator != null && sidebarCoordinator.pending &&
+        (screenRoute == null || sidebarCoordinator.targetRoute == screenRoute)
+    val sidebarGeneration = sidebarCoordinator?.generation ?: 0
+    val sidebarEntryPending = remember {
+        sidebarCoordinator != null && sidebarCoordinator.pending &&
+            (screenRoute == null || sidebarCoordinator.targetRoute == screenRoute)
+    }
+
     // Restore the previously focused poster (or hero) after returning from details.
     LaunchedEffect(Unit) {
+        if (sidebarEntryPending) return@LaunchedEffect
         delay(300)
         val requester = if (!initialFocusKey.isNullOrBlank()) focusRequests[initialFocusKey] else null
         runCatching { (requester ?: heroFocus).requestFocus() }
+    }
+    // Move focus from the sidebar to the first Hero control after sidebar navigation.
+    LaunchedEffect(sidebarPending, sidebarGeneration, heroItems.isNotEmpty()) {
+        val coordinator = sidebarCoordinator ?: return@LaunchedEffect
+        if (!sidebarPending) return@LaunchedEffect
+        withFrameNanos { }
+        withFrameNanos { }
+        repeat(8) {
+            if (!coordinator.pending || coordinator.generation != sidebarGeneration) return@LaunchedEffect
+            val requester = if (heroItems.isNotEmpty()) heroFocus else focusRequests.values.firstOrNull()
+            if (requester != null && runCatching { requester.requestFocus() }.isSuccess) {
+                coordinator.complete(sidebarGeneration)
+                return@LaunchedEffect
+            }
+            delay(40)
+        }
     }
     DisposableEffect(heroItems.map { it.id }) {
         focusRequests["hero"] = heroFocus
@@ -495,7 +528,7 @@ private fun HeroBanner(
                         loading = {
                             Text(
                                 text = item.displayTitle(LocalShowEnglishTitles.current),
-                                style = MaterialTheme.typography.displayLarge,
+                                style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -504,7 +537,7 @@ private fun HeroBanner(
                         error = {
                             Text(
                                 text = item.displayTitle(LocalShowEnglishTitles.current),
-                                style = MaterialTheme.typography.displayLarge,
+                                style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -515,7 +548,7 @@ private fun HeroBanner(
                 } else {
                     Text(
                         text = item.displayTitle(LocalShowEnglishTitles.current),
-                        style = MaterialTheme.typography.displayLarge,
+                        style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

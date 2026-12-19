@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -58,6 +61,9 @@ fun GenresScreen(
     val state = loadState("genres-$mode", mode, reload) {
         container.catalogFor(mode).genres()
     }
+    val firstGenreFocus = remember { FocusRequester() }
+    val genresReady = (state as? RemoteUiState.Success)?.data?.isNotEmpty() == true
+    SidebarNavigationFocusTarget(ready = genresReady, requester = firstGenreFocus)
     when (state) {
         is RemoteUiState.Loading -> LoadingPane(mode)
         is RemoteUiState.Error -> ErrorPane(state.message, mode, container.settings, onRetry = { reload++ })
@@ -77,9 +83,10 @@ fun GenresScreen(
                     subtitle = if (mode == DataMode.REMOTE) tr("ژانرهای دریافتی از سرور دلفان") else tr("فیلم و سریال نمونه براساس ژانر"),
                 )
             }
-            items(state.data, key = { it.id }) { genre ->
+            itemsIndexed(state.data, key = { _, genre -> genre.id }) { index, genre ->
                 TvFocusable(
                     onClick = { onOpenGenre(genre) },
+                    focusRequester = if (index == 0) firstGenreFocus else null,
                     modifier = Modifier.fillMaxWidth().padding(4.dp),
                     shape = RoundedCornerShape(14.dp),
                     focusedScale = 1.06f,

@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
 import com.delfan.tv.ui.components.TvChip
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 
 @Composable
@@ -57,6 +59,8 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val uiLanguage by settings.uiLanguage.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    val firstSettingFocus = remember { FocusRequester() }
+    SidebarNavigationFocusTarget(ready = true, requester = firstSettingFocus)
 
     Column(
         modifier = Modifier
@@ -79,6 +83,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     text = tr("سرور دلفان"),
                     selected = mode == DataMode.REMOTE,
                     onClick = { settings.setDataMode(DataMode.REMOTE) },
+                    focusRequester = firstSettingFocus,
                 )
                 TvChip(
                     text = tr("نمونه آفلاین"),

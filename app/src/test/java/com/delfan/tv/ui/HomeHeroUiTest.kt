@@ -2,6 +2,7 @@ package com.delfan.tv.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -28,12 +30,14 @@ import androidx.compose.ui.unit.dp
 import com.delfan.tv.data.SampleData
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.ui.screens.HeroTitleFontSize
 import com.delfan.tv.ui.screens.HomeContentPane
 import com.delfan.tv.ui.theme.DelfanTheme
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.delfan.tv.ui.components.TvButton
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -198,6 +202,71 @@ class HomeHeroUiTest {
         assertTrue(
             "Hero height after Details return is ${bounds.bottom - bounds.top}, initial=${initial.bottom - initial.top}, top=${bounds.top}, initialTop=${initial.top}",
             bounds.bottom - bounds.top >= (initial.bottom - initial.top) - 2.dp,
+        )
+    }
+
+    @Test
+    fun heroTitleFontSizeIsReducedAndOtherStylesStayUnchanged() {
+        var displayLarge = 0f
+        var headlineLarge = 0f
+        var headlineMedium = 0f
+        var titleLarge = 0f
+        rule.setContent {
+            DelfanTheme {
+                displayLarge = MaterialTheme.typography.displayLarge.fontSize.value
+                headlineLarge = MaterialTheme.typography.headlineLarge.fontSize.value
+                headlineMedium = MaterialTheme.typography.headlineMedium.fontSize.value
+                titleLarge = MaterialTheme.typography.titleLarge.fontSize.value
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("Hero title must use 40sp", 40f, HeroTitleFontSize.value, 0.01f)
+        val reduction = 1f - HeroTitleFontSize.value / displayLarge
+        assertTrue("Hero title must be 15-20% smaller, got $reduction", reduction in 0.15f..0.20f)
+        assertEquals("displayLarge must stay 48sp", 48f, displayLarge, 0.01f)
+        assertEquals("headlineLarge must stay 36sp", 36f, headlineLarge, 0.01f)
+        assertEquals("headlineMedium must stay 28sp", 28f, headlineMedium, 0.01f)
+        assertEquals("titleLarge must stay 24sp", 24f, titleLarge, 0.01f)
+    }
+
+    @Test
+    fun longPersianAndEnglishHeroTitlesRenderCorrectly() {
+        val longFa = "عنوان بسیار طولانی فیلم فارسی برای بررسی نمایش چندخطی و برش درست عنوان اصلی در بخش هیرو صفحه اصلی"
+        val longEn = "A Very Long English Movie Title That Should Wrap And Ellipsize Correctly Inside The Hero Title Area"
+        val baseHero = SampleData.home.hero.first().copy(title = longFa, logoUrl = null)
+        var currentHome by mutableStateOf(SampleData.home.copy(hero = listOf(baseHero)))
+        rule.setContent {
+            DelfanTheme {
+                val home = currentHome
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    HomeContentPane(
+                        home = home,
+                        progress = emptyList(),
+                        mode = DataMode.SAMPLE,
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        rule.onNodeWithText(longFa).assertExists()
+        val persianBounds = rule.onNodeWithTag("home-hero").getBoundsInRoot()
+        assertTrue("Hero must keep its height", persianBounds.bottom - persianBounds.top >= 300.dp)
+        rule.onNode(hasClickAction() and hasText("جزئیات بیشتر")).assertExists()
+
+        // English title layout uses the same reduced Hero style.
+        rule.runOnIdle {
+            currentHome = SampleData.home.copy(hero = listOf(baseHero.copy(id = "m-hero-en", title = longEn)))
+        }
+        rule.mainClock.advanceTimeBy(300)
+        rule.waitForIdle()
+        rule.onNodeWithText(longEn).assertExists()
+        val englishBounds = rule.onNodeWithTag("home-hero").getBoundsInRoot()
+        assertEquals(persianBounds.top.value, englishBounds.top.value, 0.5f)
+        assertEquals(
+            (persianBounds.bottom - persianBounds.top).value,
+            (englishBounds.bottom - englishBounds.top).value,
+            0.5f,
         )
     }
 

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create the v1.3.1 GitHub Release from this run'
+        description: 'Create the v1.3.2 GitHub Release from this run'
         type: boolean
         default: false
 
@@ -91,41 +91,41 @@ jobs:
           TVDB_LIVE_TEST: '1'
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.3.1 artifact
+      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.3.2 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
           mkdir -p release
-          cp "$APK" release/Delfan-Android-TV-v1.3.1.apk
-          (cd release && sha256sum Delfan-Android-TV-v1.3.1.apk | tee Delfan-Android-TV-v1.3.1.apk.sha256)
+          cp "$APK" release/Delfan-Android-TV-v1.3.2.apk
+          (cd release && sha256sum Delfan-Android-TV-v1.3.2.apk | tee Delfan-Android-TV-v1.3.2.apk.sha256)
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("release/delfan-tv-v1.3.1-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              z.write("release/Delfan-Android-TV-v1.3.1.apk", "Delfan-Android-TV-v1.3.1.apk")
-              z.write("release/Delfan-Android-TV-v1.3.1.apk.sha256", "Delfan-Android-TV-v1.3.1.apk.sha256")
+          with zipfile.ZipFile("release/delfan-tv-v1.3.2-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("release/Delfan-Android-TV-v1.3.2.apk", "Delfan-Android-TV-v1.3.2.apk")
+              z.write("release/Delfan-Android-TV-v1.3.2.apk.sha256", "Delfan-Android-TV-v1.3.2.apk.sha256")
           PY
 
-      - name: Upload Delfan Android TV v1.3.1 APK
+      - name: Upload Delfan Android TV v1.3.2 APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.3.1-apk
+          name: delfan-tv-v1.3.2-apk
           path: |
-            release/Delfan-Android-TV-v1.3.1.apk
-            release/Delfan-Android-TV-v1.3.1.apk.sha256
-            release/delfan-tv-v1.3.1-artifact.zip
+            release/Delfan-Android-TV-v1.3.2.apk
+            release/Delfan-Android-TV-v1.3.2.apk.sha256
+            release/delfan-tv-v1.3.2-artifact.zip
           if-no-files-found: error
 
   create-release:
-    name: Create v1.3.1 GitHub Release
+    name: Create v1.3.2 GitHub Release
     needs: build-release
     if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download v1.3.1 release artifact
+      - name: Download v1.3.2 release artifact
         uses: actions/download-artifact@v4
         with:
           name: delfan-tv-release-apk
@@ -134,13 +134,13 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p release_final
-          cp release/delfan-tv-release.apk release_final/Delfan-Android-TV-v1.3.1.apk
-          (cd release_final && sha256sum Delfan-Android-TV-v1.3.1.apk | tee Delfan-Android-TV-v1.3.1.apk.sha256)
+          cp release/delfan-tv-release.apk release_final/Delfan-Android-TV-v1.3.2.apk
+          (cd release_final && sha256sum Delfan-Android-TV-v1.3.2.apk | tee Delfan-Android-TV-v1.3.2.apk.sha256)
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("release_final/delfan-tv-v1.3.1-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              z.write("release_final/Delfan-Android-TV-v1.3.1.apk", "Delfan-Android-TV-v1.3.1.apk")
-              z.write("release_final/Delfan-Android-TV-v1.3.1.apk.sha256", "Delfan-Android-TV-v1.3.1.apk.sha256")
+          with zipfile.ZipFile("release_final/delfan-tv-v1.3.2-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("release_final/Delfan-Android-TV-v1.3.2.apk", "Delfan-Android-TV-v1.3.2.apk")
+              z.write("release_final/Delfan-Android-TV-v1.3.2.apk.sha256", "Delfan-Android-TV-v1.3.2.apk.sha256")
           PY
           mv release_final/* release/
           ls -la release
@@ -149,14 +149,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.3.1 \
+          gh release create v1.3.2 \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Delfan Android TV v1.3.1" \
-            --notes "Delfan Android TV v1.3.1: splash screen, Home image preload, global image and data cache." \
-            release/Delfan-Android-TV-v1.3.1.apk \
-            release/Delfan-Android-TV-v1.3.1.apk.sha256 \
-            release/delfan-tv-v1.3.1-artifact.zip
+            --title "Delfan Android TV v1.3.2" \
+            --notes "Delfan Android TV v1.3.2: smaller Home Hero title and automatic focus move from the sidebar to the destination screen." \
+            release/Delfan-Android-TV-v1.3.2.apk \
+            release/Delfan-Android-TV-v1.3.2.apk.sha256 \
+            release/delfan-tv-v1.3.2-artifact.zip
 
   build-release:
     name: Build release APK (unsigned unless secrets are set)

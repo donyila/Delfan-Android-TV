@@ -48,6 +48,7 @@ import com.delfan.tv.ui.components.QueryDisplay
 import com.delfan.tv.ui.components.RemoteUiState
 import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
 
@@ -79,6 +80,11 @@ fun SearchScreen(
     val queryFocus = remember { FocusRequester() }
     val compact = LocalConfiguration.current.screenHeightDp < 650
 
+    // After sidebar navigation, move focus to the search input/keyboard control.
+    SidebarNavigationFocusTarget(
+        ready = true,
+        requester = if (keyboardVisible) firstKeyFocus else queryFocus,
+    )
     // Focus the first key only when the keyboard is shown, and after a layout switch.
     LaunchedEffect(keyboardLanguage, keyboardVisible) {
         if (keyboardVisible) {

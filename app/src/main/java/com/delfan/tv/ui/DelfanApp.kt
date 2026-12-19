@@ -46,12 +46,17 @@ import com.delfan.tv.ui.screens.DelfanSplashScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -129,6 +134,9 @@ fun DelfanApp() {
     val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
     val contentDirection = contentLayoutDirection(uiLanguage)
     val navController = rememberNavController()
+    val focusCoordinator = remember { SidebarFocusCoordinator() }
+    val fallbackFocus = remember { FocusRequester() }
+    var fallbackFocusActive by remember { mutableStateOf(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showRail = shouldShowRail(currentRoute)
@@ -157,6 +165,27 @@ fun DelfanApp() {
         return
     }
 
+    // If the destination screen has no focusable control, move focus to a
+    // neutral content node after a bounded wait so focus never stays on the sidebar.
+    val focusPending = focusCoordinator.pending
+    LaunchedEffect(focusCoordinator.generation, focusPending) {
+        val generation = focusCoordinator.generation
+        if (!focusCoordinator.pending) return@LaunchedEffect
+        kotlinx.coroutines.delay(5_000)
+        if (focusCoordinator.pending && focusCoordinator.generation == generation) {
+            focusCoordinator.completeCurrent()
+            // No destination control appeared: focus a neutral content node
+            // instead of leaving focus on the sidebar.
+            fallbackFocusActive = true
+        }
+    }
+    LaunchedEffect(fallbackFocusActive) {
+        if (fallbackFocusActive) {
+            withFrameNanos { }
+            runCatching { fallbackFocus.requestFocus() }
+        }
+    }
+
     // The outer shell is LTR so the rail is always on the left (as in the
     // design reference). Screen content is RTL for Persian.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -169,56 +198,76 @@ fun DelfanApp() {
                 DelfanRail(
                     currentRoute = currentRoute,
                     mode = mode,
-                    onNavigate = { route -> navController.navigateTopLevel(route) },
+                    onNavigate = { route ->
+                        fallbackFocusActive = false
+                        focusCoordinator.onSidebarNavigate(route)
+                        navController.navigateTopLevel(route)
+                    },
                 )
             }
             CompositionLocalProvider(
                 LocalLayoutDirection provides contentDirection,
                 LocalTvdbRepository provides container.tvdb,
                 LocalShowEnglishTitles provides showEnglishTitles,
+                LocalSidebarFocusCoordinator provides focusCoordinator,
             ) {
+                val fallbackEnabled = fallbackFocusActive
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .focusRequester(fallbackFocus)
+                        .focusProperties { canFocus = fallbackEnabled }
+                        .focusTarget(),
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     composable(Routes.HOME) {
-                        HomeScreen(
-                            container = container,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                            onOpenSearch = { navController.navigateTopLevel(Routes.SEARCH) },
-                            onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
-                            onOpenMovies = { navController.navigateTopLevel(Routes.MOVIES) },
-                            onOpenSeries = { navController.navigateTopLevel(Routes.SERIES) },
-                            onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
-                            onPlayTrailer = { mediaId, trailerUrl ->
-                                navController.navigate(Routes.player(mediaId, null, trailerUrl))
-                            },
-                        )
+                        ScreenRouteScope(Routes.HOME) {
+                            HomeScreen(
+                                container = container,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                                onOpenSearch = { navController.navigateTopLevel(Routes.SEARCH) },
+                                onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
+                                onOpenMovies = { navController.navigateTopLevel(Routes.MOVIES) },
+                                onOpenSeries = { navController.navigateTopLevel(Routes.SERIES) },
+                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                                onPlayTrailer = { mediaId, trailerUrl ->
+                                    navController.navigate(Routes.player(mediaId, null, trailerUrl))
+                                },
+                            )
+                        }
                     }
                     composable(Routes.MOVIES) {
-                        CatalogScreen(
-                            container = container,
-                            title = tr("فیلم‌های سینمایی"),
-                            kind = CatalogKind.MOVIES,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.MOVIES) {
+                            CatalogScreen(
+                                container = container,
+                                title = tr("فیلم‌های سینمایی"),
+                                kind = CatalogKind.MOVIES,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            )
+                        }
                     }
                     composable(Routes.SERIES) {
-                        CatalogScreen(
-                            container = container,
-                            title = tr("سریال‌ها"),
-                            kind = CatalogKind.SERIES,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.SERIES) {
+                            CatalogScreen(
+                                container = container,
+                                title = tr("سریال‌ها"),
+                                kind = CatalogKind.SERIES,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            )
+                        }
                     }
                     composable(Routes.GENRES) {
-                        GenresScreen(
-                            container = container,
-                            onOpenGenre = { navController.navigate(Routes.genre(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.GENRES) {
+                            GenresScreen(
+                                container = container,
+                                onOpenGenre = { navController.navigate(Routes.genre(it.id)) },
+                            )
+                        }
                     }
                     composable(
                         route = Routes.GENRE_PATTERN,
@@ -234,17 +283,21 @@ fun DelfanApp() {
                         )
                     }
                     composable(Routes.COLLECTIONS) {
-                        CollectionsScreen(
-                            container = container,
-                            onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.COLLECTIONS) {
+                            CollectionsScreen(
+                                container = container,
+                                onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
+                            )
+                        }
                     }
                     composable(Routes.LAST_VIEWED) {
-                        LastViewedScreen(
-                            container = container,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                            onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
-                        )
+                        ScreenRouteScope(Routes.LAST_VIEWED) {
+                            LastViewedScreen(
+                                container = container,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                            )
+                        }
                     }
                     composable(
                         route = Routes.CAST_PATTERN,
@@ -279,10 +332,12 @@ fun DelfanApp() {
                         )
                     }
                     composable(Routes.SEARCH) {
-                        SearchScreen(
-                            container = container,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.SEARCH) {
+                            SearchScreen(
+                                container = container,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            )
+                        }
                     }
                     composable(
                         route = Routes.DETAILS_PATTERN,
@@ -329,18 +384,22 @@ fun DelfanApp() {
                         )
                     }
                     composable(Routes.FAVORITES) {
-                        FavoritesScreen(
-                            container = container,
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.FAVORITES) {
+                            FavoritesScreen(
+                                container = container,
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            )
+                        }
                     }
                     composable(Routes.ACCOUNT) {
-                        AccountScreen(
-                            container = container,
-                            onLogin = { navController.navigate(Routes.LOGIN) },
-                            onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
-                            onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                        )
+                        ScreenRouteScope(Routes.ACCOUNT) {
+                            AccountScreen(
+                                container = container,
+                                onLogin = { navController.navigate(Routes.LOGIN) },
+                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                                onOpenItem = { navController.navigate(Routes.details(it.id)) },
+                            )
+                        }
                     }
                     composable(Routes.LOGIN) {
                         LoginScreen(
@@ -350,11 +409,16 @@ fun DelfanApp() {
                         )
                     }
                     composable(Routes.SETTINGS) {
-                        SettingsScreen(settings = container.settings, container = container)
+                        ScreenRouteScope(Routes.SETTINGS) {
+                            SettingsScreen(settings = container.settings, container = container)
+                        }
                     }
                     composable(Routes.SUPPORT) {
-                        SupportScreen(container = container)
+                        ScreenRouteScope(Routes.SUPPORT) {
+                            SupportScreen(container = container)
+                        }
                     }
+                }
                 }
             }
         }

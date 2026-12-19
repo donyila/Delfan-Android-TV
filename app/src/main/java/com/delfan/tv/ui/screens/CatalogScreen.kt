@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -54,6 +56,7 @@ import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.loadState
+import com.delfan.tv.ui.SidebarNavigationFocusTarget
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -286,6 +289,10 @@ private fun CatalogContent(
     onRetryMore: () -> Unit = {},
 ) {
     val gridState = rememberLazyGridState()
+    val firstChipFocus = remember { FocusRequester() }
+    val firstItemFocus = remember { FocusRequester() }
+    val firstRequester = if (genres.isNotEmpty()) firstChipFocus else if (items.isNotEmpty()) firstItemFocus else null
+    SidebarNavigationFocusTarget(ready = firstRequester != null, requester = firstRequester)
     val hasMoreState = rememberUpdatedState(hasMore)
     val loadingMoreState = rememberUpdatedState(loadingMore)
     LaunchedEffect(gridState) {
@@ -327,6 +334,7 @@ private fun CatalogContent(
                             text = tr("همه"),
                             selected = selectedGenreId == null,
                             onClick = { onGenreSelected(null) },
+                            focusRequester = firstChipFocus,
                         )
                     }
                     items(genres, key = { it.id }) { genre ->
@@ -339,11 +347,12 @@ private fun CatalogContent(
                 }
             }
         }
-        items(items, key = { it.id }) { item ->
+        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
             PosterCard(
                 item = item,
                 onClick = { onOpenItem(item) },
                 width = null,
+                focusRequester = if (index == 0) firstItemFocus else null,
             )
         }
         if (loadingMore) {
