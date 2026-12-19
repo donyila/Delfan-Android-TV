@@ -82,6 +82,7 @@ class TvdbApplierTest {
         assertEquals("555", result.tvdbId)
         assertEquals("TVDB overview", result.tvdbOverview)
         assertEquals("TV-MA", result.contentRating)
+        assertEquals("TV-MA", result.tvdbContentRating)
         assertEquals(48, result.tvdbRuntimeMinutes)
         assertEquals(2, result.tvdbSeasonCount)
 

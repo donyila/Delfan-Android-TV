@@ -2,7 +2,12 @@ package com.delfan.tv.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,11 +16,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -85,7 +93,7 @@ class SearchKeyboardUiTest {
 
         // Persian layout is the default.
         rule.onNodeWithText("ا").assertExists()
-        rule.onNode(hasText("Q") and hasClickAction()).assertDoesNotExist()
+        rule.onNode(hasText("q") and hasClickAction()).assertDoesNotExist()
 
         clickKey("ش")
         clickKey("ب")
@@ -99,14 +107,17 @@ class SearchKeyboardUiTest {
         rule.onNode(hasText("EN") and hasClickAction()).performKeyInput { pressKey(Key.Enter) }
         rule.waitForIdle()
 
-        rule.onNodeWithText("Q").assertExists()
-        rule.onNodeWithText("P").assertExists()
+        rule.onNodeWithText("q").assertExists()
+        rule.onNodeWithText("p").assertExists()
+        rule.onNodeWithText("1").assertExists()
+        rule.onNodeWithText("0").assertExists()
+        rule.onNodeWithText("Shift").assertExists()
         rule.onNodeWithText("ا").assertDoesNotExist()
         // Query must not be cleared by the language switch.
         rule.onNodeWithText("شب").assertExists()
 
-        clickKey("Q")
-        rule.onNodeWithText("شبQ").assertExists()
+        clickKey("q")
+        rule.onNodeWithText("شبq").assertExists()
         // Backspace works in English layout.
         rule.onNodeWithText("Backspace").performClick()
         rule.waitForIdle()
@@ -119,7 +130,7 @@ class SearchKeyboardUiTest {
         // Switch back to Persian; layout returns and query stays empty.
         clickKey("FA")
         rule.onNodeWithText("ا").assertExists()
-        rule.onNodeWithText("Q").assertDoesNotExist()
+        rule.onNodeWithText("q").assertDoesNotExist()
     }
 
     @Test
@@ -140,12 +151,12 @@ class SearchKeyboardUiTest {
         rule.onNodeWithText(tr("پاک کردن")).performClick()
         rule.waitForIdle()
         clickKey("EN")
-        listOf("T", "E", "H", "R", "A", "N").forEach { clickKey(it) }
+        listOf("t", "e", "h", "r", "a", "n").forEach { clickKey(it) }
         rule.waitUntil(10_000) {
             rule.onAllNodesWithText("شب‌های تهران").fetchSemanticsNodes().isNotEmpty()
         }
         rule.onAllNodesWithText("شب‌های تهران")[0].assertExists()
-        rule.onNodeWithText("TEHRAN").assertExists()
+        rule.onNodeWithText("tehran").assertExists()
 
         // Persian layout again; clear the preserved query, then type and backspace.
         clickKey("FA")
@@ -188,7 +199,7 @@ class SearchKeyboardUiTest {
         rule.waitForIdle()
 
         clickKey("EN")
-        listOf("T", "E", "H", "R", "A", "N").forEach { clickKey(it) }
+        listOf("t", "e", "h", "r", "a", "n").forEach { clickKey(it) }
         rule.waitUntil(10_000) {
             rule.onAllNodesWithText("شب‌های تهران").fetchSemanticsNodes().isNotEmpty()
         }
@@ -200,8 +211,8 @@ class SearchKeyboardUiTest {
         rule.waitForIdle()
 
         // Query and English keyboard layout are restored after returning.
-        rule.onNodeWithText("TEHRAN").assertExists()
-        rule.onNodeWithText("Q").assertExists()
+        rule.onNodeWithText("tehran").assertExists()
+        rule.onNodeWithText("q").assertExists()
         rule.onNodeWithText("ا").assertDoesNotExist()
     }
 
@@ -222,18 +233,160 @@ class SearchKeyboardUiTest {
         }
         rule.waitForIdle()
         listOf(
-            "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
-            "A", "S", "D", "F", "G", "H", "J", "K", "L",
-            "Z", "X", "C", "V", "B", "N", "M",
+            "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
+            "a", "s", "d", "f", "g", "h", "j", "k", "l",
+            "z", "x", "c", "v", "b", "n", "m",
         ).forEach { letter -> rule.onNodeWithText(letter).assertIsDisplayed() }
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+            .forEach { digit -> rule.onNodeWithText(digit).assertIsDisplayed() }
+        rule.onNodeWithText("Shift").assertExists()
         rule.onNodeWithText("Space").assertExists()
         rule.onNodeWithText("Backspace").assertExists()
         rule.onNodeWithText("Clear").assertExists()
         rule.onNodeWithText("Done").assertExists()
-        rule.onNodeWithText("Q").performClick()
+        rule.onNodeWithText("q").performClick()
         rule.onNodeWithText("Clear").performClick()
         rule.waitForIdle()
-        assertEquals("Q", typed)
+        assertEquals("q", typed)
         assertEquals(1, cleared)
+    }
+
+    @Test
+    fun englishKeyboardIsAlwaysLtrInsideRtlPersianUi() {
+        rule.setContent {
+            DelfanTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    OnScreenKeyboard(
+                        onKey = {}, onBackspace = {}, onClear = {}, onDone = {},
+                        language = KeyboardLanguage.ENGLISH,
+                        dense = true,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val q = rule.onNodeWithText("q").getBoundsInRoot()
+        val w = rule.onNodeWithText("w").getBoundsInRoot()
+        val p = rule.onNodeWithText("p").getBoundsInRoot()
+        assertTrue("q must be left of w: q=${q.left}, w=${w.left}", q.left < w.left)
+        assertTrue("w must be left of p: w=${w.left}, p=${p.left}", w.left < p.left)
+        val one = rule.onNodeWithText("1").getBoundsInRoot()
+        val zero = rule.onNodeWithText("0").getBoundsInRoot()
+        assertTrue("1 must be left of 0: one=${one.left}, zero=${zero.left}", one.left < zero.left)
+        assertTrue("p and 0 share the right side of the keyboard", p.right <= zero.right + 1.dp)
+    }
+
+    @Test
+    fun englishKeyboardIsLtrInsideLtrEnglishUi() {
+        rule.setContent {
+            DelfanTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OnScreenKeyboard(
+                        onKey = {}, onBackspace = {}, onClear = {}, onDone = {},
+                        language = KeyboardLanguage.ENGLISH,
+                        dense = true,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val q = rule.onNodeWithText("q").getBoundsInRoot()
+        val w = rule.onNodeWithText("w").getBoundsInRoot()
+        assertTrue("q must be left of w in English UI", q.left < w.left)
+    }
+
+    @Test
+    fun persianKeyboardStaysRtlEvenInsideLtrParent() {
+        rule.setContent {
+            DelfanTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OnScreenKeyboard(
+                        onKey = {}, onBackspace = {}, onClear = {}, onDone = {},
+                        language = KeyboardLanguage.PERSIAN,
+                        dense = true,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val alef = rule.onNodeWithText("ا").getBoundsInRoot()
+        val be = rule.onNodeWithText("ب").getBoundsInRoot()
+        assertTrue("Persian first key must be right of the second key", alef.left > be.left)
+    }
+
+    @Test
+    fun shiftToggleChangesCaseAndSupportsConsecutiveUppercase() {
+        var typed = ""
+        rule.setContent {
+            DelfanTheme {
+                OnScreenKeyboard(
+                    onKey = { typed += it },
+                    onBackspace = {}, onClear = {}, onDone = {},
+                    language = KeyboardLanguage.ENGLISH,
+                    dense = true,
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("q").assertExists()
+        rule.onNodeWithText("Q").assertDoesNotExist()
+
+        rule.onNodeWithText("Shift").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Q").assertExists()
+        rule.onNodeWithText("q").assertDoesNotExist()
+        rule.onNodeWithText("Q").performClick()
+        rule.onNodeWithText("S").performClick()
+        rule.onNodeWithText("2").performClick()
+        rule.waitForIdle()
+        assertEquals("QS2", typed)
+
+        // Shift stays active until toggled off (toggle mode for several capitals).
+        rule.onNodeWithText("Shift").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("q").assertExists()
+        rule.onNodeWithText("Q").assertDoesNotExist()
+        rule.onNodeWithText("q").performClick()
+        rule.waitForIdle()
+        assertEquals("QS2q", typed)
+    }
+
+    @Test
+    fun numbersEnterIntoQueryAndFocusStaysOnKeyboard() {
+        val app = app()
+        rule.setContent { DelfanTheme { SearchScreen(app.container, onOpenItem = {}) } }
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        clickKey("EN")
+        rule.onNode(hasText("1") and hasClickAction())
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        rule.onNode(hasText("1") and hasClickAction()).performKeyInput { pressKey(Key.Enter) }
+        rule.waitForIdle()
+        clickKey("2")
+        rule.onNodeWithText("12").assertExists()
+        // Focus must stay on the keyboard after entering a number.
+        rule.onNode(androidx.compose.ui.test.isFocused()).assertExists()
+        rule.onNodeWithTag("search-input").assertIsNotFocused()
+    }
+
+    @Test
+    fun switchingLanguageResetsShiftButKeepsQuery() {
+        val app = app()
+        rule.setContent { DelfanTheme { SearchScreen(app.container, onOpenItem = {}) } }
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        clickKey("EN")
+        rule.onNodeWithText("Shift").performClick()
+        rule.waitForIdle()
+        clickKey("T")
+        rule.onNodeWithTag("search-input").assertTextContains("T")
+        clickKey("FA")
+        rule.onNodeWithText("ا").assertExists()
+        clickKey("EN")
+        // Shift must reset to lowercase, and the query must be preserved.
+        rule.onNodeWithText("q").assertExists()
+        rule.onNodeWithText("Q").assertDoesNotExist()
+        rule.onNodeWithTag("search-input").assertTextContains("T")
     }
 }

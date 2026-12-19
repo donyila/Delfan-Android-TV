@@ -530,7 +530,7 @@ class TvdbRepository(
     private companion object {
         const val DEFAULT_TVDB_BASE_URL = "https://api4.thetvdb.com/v4"
         // New file name invalidates old cache entries that lacked TVDB cast images.
-        const val PREFS_NAME = "delfan_tvdb_cache_v4"
+        const val PREFS_NAME = "delfan_tvdb_cache_v5"
         const val CACHE_PREFIX = "entry_"
         const val POSITIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val NEGATIVE_TTL_MS = 24L * 60 * 60 * 1000

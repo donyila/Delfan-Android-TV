@@ -38,6 +38,7 @@ class TvdbRepositoryMockTest {
         server = MockWebServer()
         server.start()
         context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("delfan_tvdb_cache_v5", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("delfan_tvdb_cache_v4", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("delfan_tvdb_diagnostics", Context.MODE_PRIVATE).edit().clear().commit()
         AppLocale.current = UiLanguage.PERSIAN
@@ -81,6 +82,7 @@ class TvdbRepositoryMockTest {
         {"status":"success","data":{
           "id":113,"name":"Inception","year":"2010","overview":"A thief steals dreams.",
           "runtime":148,
+          "contentRatings":[{"name":"18","country":"gbr"},{"name":"PG-13","country":"usa"}],
           "artworks":[
             {"image":"https://artworks.thetvdb.com/movie-bg.jpg","type":15,"language":null,"score":10,"width":1920,"height":1080,"includesText":false},
             {"image":"https://artworks.thetvdb.com/movie-logo.png","type":25,"language":"eng","score":10,"width":800,"height":310,"includesText":true},
@@ -132,6 +134,7 @@ class TvdbRepositoryMockTest {
         assertEquals("https://artworks.thetvdb.com/movie-bg.jpg", enriched.backdropUrl)
         assertEquals("https://artworks.thetvdb.com/movie-logo.png", enriched.logoUrl)
         assertEquals("A thief steals dreams.", enriched.tvdbOverview)
+        assertEquals("PG-13", enriched.tvdbContentRating)
         assertEquals(2, enriched.tvdbCast.size)
         assertEquals("Leonardo DiCaprio", enriched.tvdbCast[0].name)
         assertEquals("Cobb", enriched.tvdbCast[0].role)
@@ -157,6 +160,7 @@ class TvdbRepositoryMockTest {
         assertEquals(enriched.backdropUrl, cached.backdropUrl)
         assertEquals(enriched.logoUrl, cached.logoUrl)
         assertEquals(enriched.tvdbCast, cached.tvdbCast)
+        assertEquals("PG-13", cached.tvdbContentRating)
         assertEquals(3, server.requestCount)
     }
 

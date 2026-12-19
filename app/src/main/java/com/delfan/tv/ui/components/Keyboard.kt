@@ -14,14 +14,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.delfan.tv.common.tr
 import com.delfan.tv.ui.theme.DelfanPalette
@@ -39,15 +46,20 @@ private val persianLetterRows = listOf(
 
 private val persianNumberRow = listOf("۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹")
 
+private val englishNumberRow = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+
 private val englishLetterRows = listOf(
-    listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
-    listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
-    listOf("Z", "X", "C", "V", "B", "N", "M"),
+    listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+    listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+    listOf("z", "x", "c", "v", "b", "n", "m"),
 )
 
 /**
  * Fully D-pad driven on-screen keyboard with Persian and English layouts.
  * No physical keyboard or touch screen is required.
+ *
+ * The English layout is always left-to-right, even when the app UI is
+ * right-to-left in Persian. The Persian layout keeps its existing RTL layout.
  */
 @Composable
 fun OnScreenKeyboard(
@@ -61,74 +73,133 @@ fun OnScreenKeyboard(
     dense: Boolean = false,
 ) {
     val compact = dense
-    val rows = when {
-        language == KeyboardLanguage.ENGLISH -> englishLetterRows
-        compact -> persianLetterRows.dropLast(2) + listOf(persianNumberRow)
-        else -> persianLetterRows
-    }
+    val english = language == KeyboardLanguage.ENGLISH
+    // Shift is an English-only toggle. It resets to lowercase when the
+    // keyboard language changes, so Persian never inherits it.
+    var shiftActive by rememberSaveable(language) { mutableStateOf(false) }
+    // Switching language always starts the English keyboard in lowercase.
+    LaunchedEffect(language) { shiftActive = false }
     val keyWidth = if (compact) 38.dp else 42.dp
     val keyHeight = if (compact) 27.dp else 44.dp
     val gap = if (compact) 3.dp else 6.dp
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(gap),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        rows.forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEachIndexed { index, key ->
+    val controlGap = if (compact) 4.dp else 8.dp
+
+    val direction = if (english) LayoutDirection.Ltr else LayoutDirection.Rtl
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(gap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (english) {
+                // Numbers row: left-to-right 1..0, unaffected by Shift.
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    englishNumberRow.forEachIndexed { index, key ->
+                        TvKey(
+                            label = key,
+                            modifier = Modifier.width(keyWidth),
+                            height = keyHeight,
+                            focusRequester = if (index == 0) firstFocus else null,
+                            onClick = { onKey(key) },
+                        )
+                    }
+                }
+                englishLetterRows.dropLast(1).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { key ->
+                            val label = if (shiftActive) key.uppercase() else key
+                            TvKey(
+                                label = label,
+                                modifier = Modifier.width(keyWidth),
+                                height = keyHeight,
+                                onClick = { onKey(label) },
+                            )
+                        }
+                    }
+                }
+                // Shift + bottom letter row + Backspace follows the standard English layout.
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     TvKey(
-                        label = key,
-                        modifier = Modifier.width(keyWidth),
+                        label = "Shift",
+                        modifier = Modifier.width(if (compact) 64.dp else 88.dp),
                         height = keyHeight,
-                        focusRequester = if (rowIndex == 0 && index == 0) firstFocus else null,
-                        onClick = { onKey(key) },
+                        highlighted = shiftActive,
+                        onClick = { shiftActive = !shiftActive },
+                    )
+                    englishLetterRows.last().forEach { key ->
+                        val label = if (shiftActive) key.uppercase() else key
+                        TvKey(
+                            label = label,
+                            modifier = Modifier.width(keyWidth),
+                            height = keyHeight,
+                            onClick = { onKey(label) },
+                        )
+                    }
+                    TvKey(
+                        label = "Backspace",
+                        modifier = Modifier.width(if (compact) 76.dp else 92.dp),
+                        height = keyHeight,
+                        onClick = onBackspace,
                     )
                 }
+            } else {
+                val rows = if (compact) {
+                    persianLetterRows.dropLast(2) + listOf(persianNumberRow)
+                } else {
+                    persianLetterRows
+                }
+                rows.forEachIndexed { rowIndex, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEachIndexed { index, key ->
+                            TvKey(
+                                label = key,
+                                modifier = Modifier.width(keyWidth),
+                                height = keyHeight,
+                                focusRequester = if (rowIndex == 0 && index == 0) firstFocus else null,
+                                onClick = { onKey(key) },
+                            )
+                        }
+                    }
+                }
             }
-        }
-        val englishKeys = language == KeyboardLanguage.ENGLISH
-        Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
-            TvKey(
-                label = if (englishKeys) "Space" else tr("فاصله"),
-                modifier = Modifier.width(if (compact) 64.dp else 84.dp),
-                height = keyHeight,
-                onClick = { onKey(" ") },
-            )
-            TvKey(
-                label = if (englishKeys) "Backspace" else tr("حذف"),
-                modifier = Modifier.width(
-                    when {
-                        compact && englishKeys -> 76.dp
-                        compact -> 58.dp
-                        englishKeys -> 92.dp
-                        else -> 72.dp
-                    }
-                ),
-                height = keyHeight,
-                onClick = onBackspace,
-            )
-            TvKey(
-                label = if (englishKeys) "Clear" else tr("پاک کردن"),
-                modifier = Modifier.width(
-                    when {
-                        compact && englishKeys -> 64.dp
-                        compact -> 76.dp
-                        englishKeys -> 80.dp
-                        else -> 104.dp
-                    }
-                ),
-                height = keyHeight,
-                onClick = onClear,
-            )
-            if (onDone != null) {
+
+            Row(horizontalArrangement = Arrangement.spacedBy(controlGap)) {
                 TvKey(
-                    label = if (englishKeys) "Done" else tr("تأیید"),
-                    modifier = Modifier.width(if (compact) 58.dp else 80.dp),
+                    label = if (english) "Space" else tr("فاصله"),
+                    modifier = Modifier.width(if (compact) 64.dp else 84.dp),
                     height = keyHeight,
-                    highlighted = true,
-                    onClick = onDone,
+                    onClick = { onKey(" ") },
                 )
+                if (!english) {
+                    TvKey(
+                        label = tr("حذف"),
+                        modifier = Modifier.width(if (compact) 58.dp else 72.dp),
+                        height = keyHeight,
+                        onClick = onBackspace,
+                    )
+                }
+                TvKey(
+                    label = if (english) "Clear" else tr("پاک کردن"),
+                    modifier = Modifier.width(
+                        when {
+                            compact && english -> 64.dp
+                            compact -> 76.dp
+                            english -> 80.dp
+                            else -> 104.dp
+                        }
+                    ),
+                    height = keyHeight,
+                    onClick = onClear,
+                )
+                if (onDone != null) {
+                    TvKey(
+                        label = if (english) "Done" else tr("تأیید"),
+                        modifier = Modifier.width(if (compact) 58.dp else 80.dp),
+                        height = keyHeight,
+                        highlighted = true,
+                        onClick = onDone,
+                    )
+                }
             }
         }
     }

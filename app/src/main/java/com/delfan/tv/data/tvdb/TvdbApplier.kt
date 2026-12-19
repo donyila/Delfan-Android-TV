@@ -72,6 +72,7 @@ object TvdbApplier {
             backdropUrl = meta.backdropUrl,
             logoUrl = meta.logoUrl,
             contentRating = item.contentRating?.takeIf { it.isNotBlank() } ?: meta.contentRating,
+            tvdbContentRating = meta.contentRating,
             tvdbId = meta.tvdbId,
             tvdbOverview = meta.overview,
             tvdbGenres = meta.genres,

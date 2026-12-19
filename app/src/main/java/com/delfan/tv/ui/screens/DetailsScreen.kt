@@ -1,9 +1,12 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.CountryNames
+import com.delfan.tv.common.GenreNames
 import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -236,11 +239,17 @@ private fun DetailContent(
     val currentSeason = seasons.firstOrNull { it.number == selectedSeason } ?: seasons.firstOrNull()
     val related = payload.related
 
-    val genreNames = remember(item.genres, item.tvdbGenres, payload.genreTitles) {
-        (item.genres.map { payload.genreTitles[it] ?: it } + item.tvdbGenres)
+    // Genres follow the interface language, never the English-titles toggle.
+    // Delfan genre ids are translated only for display; filtering keeps the ids.
+    val genreNames = remember(item.genres, item.tvdbGenres, payload.genreTitles, uiLanguage) {
+        val delfanGenres = item.genres.map { id ->
+            GenreNames.localize(payload.genreTitles[id] ?: id, uiLanguage)
+        }
+        val tvdbGenres = item.tvdbGenres.map { GenreNames.localize(it, uiLanguage) }
+        (delfanGenres + tvdbGenres)
             .map { it.trim() }
             .filter { it.isNotBlank() }
-            .distinct()
+            .distinctBy { it.lowercase() }
     }
     val actors = remember(item.cast, item.tvdbActors) {
         (item.cast + item.tvdbActors).map { it.trim() }.filter { it.isNotBlank() }.distinct()
@@ -269,8 +278,14 @@ private fun DetailContent(
             }
         }
     }
-    val countries = remember(item.countries, item.tvdbCountries) {
-        (item.countries + item.tvdbCountries).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    // Country names follow the interface language; both sources are normalized
+    // to one canonical name before duplicates are removed.
+    val countries = remember(item.countries, item.tvdbCountries, uiLanguage) {
+        (item.countries + item.tvdbCountries)
+            .map { CountryNames.localize(it, uiLanguage) }
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
     }
     // English UI uses the TVDB English overview and never falls back to Persian text.
     val overview = OverviewSelection.forLanguage(item, uiLanguage)
@@ -488,7 +503,7 @@ private fun DetailsHero(
         ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()
     }
     val year = item.year.takeIf { it > 0 }?.toString()?.toLocalizedDigits()
-    val rating = item.contentRating?.takeIf { it.isNotBlank() }
+    val rating = item.tvdbContentRating?.takeIf { it.isNotBlank() }
     val duration = (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
     val seasonCount = if (item.type == MediaType.SERIES) {
         item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 }
@@ -760,8 +775,8 @@ private fun DetailsInfo(
             if (countries.isNotEmpty()) {
                 InfoLine(tr("کشور سازنده"), countries.joinToString(tr("، ")))
             }
-            item.contentRating?.takeIf { it.isNotBlank() }?.let {
-                InfoLine(tr("رده سنی"), if (it.all { ch -> ch.isDigit() }) "${it.toLocalizedDigits()}+" else it)
+            item.tvdbContentRating?.takeIf { it.isNotBlank() }?.let { rating ->
+                ContentRatingLine(label = tr("رده سنی"), rating = rating)
             }
             (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }?.let {
                 InfoLine(
@@ -795,6 +810,78 @@ private fun InfoLine(label: String, value: String) {
             color = DelfanPalette.TextPrimary,
         )
     }
+}
+
+@Composable
+internal fun ContentRatingLine(label: String, rating: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = DelfanPalette.TextMuted,
+        )
+        ContentRatingBadge(rating)
+    }
+}
+
+/** Readable TV text badge; no unofficial rating logo is fabricated. */
+@Composable
+internal fun ContentRatingBadge(rating: String, modifier: Modifier = Modifier) {
+    val tone = contentRatingTone(rating)
+    Row(
+        modifier = modifier
+            .testTag("content-rating")
+            .clip(RoundedCornerShape(6.dp))
+            .background(tone.background)
+            .border(1.dp, tone.border, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(tone.accent),
+        )
+        Text(
+            text = rating,
+            style = MaterialTheme.typography.labelLarge,
+            color = DelfanPalette.TextPrimary,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+private data class RatingTone(val background: Color, val border: Color, val accent: Color)
+
+private fun contentRatingTone(rating: String): RatingTone = when (rating.trim().uppercase()) {
+    "G", "TV-Y", "TV-Y7", "TV-G" -> RatingTone(
+        background = Color(0xFF173B2A),
+        border = Color(0xFF2E7D4F),
+        accent = Color(0xFF4CD07D),
+    )
+    "PG", "TV-PG" -> RatingTone(
+        background = Color(0xFF183448),
+        border = Color(0xFF2C6E96),
+        accent = Color(0xFF5BB8E8),
+    )
+    "PG-13", "TV-14" -> RatingTone(
+        background = Color(0xFF3D2F14),
+        border = Color(0xFF9A7424),
+        accent = Color(0xFFF0B43C),
+    )
+    "R", "NC-17", "TV-MA" -> RatingTone(
+        background = Color(0xFF3F1B1B),
+        border = Color(0xFF9A3535),
+        accent = Color(0xFFF06262),
+    )
+    else -> RatingTone(
+        background = DelfanPalette.SurfaceHigh,
+        border = DelfanPalette.Divider,
+        accent = DelfanPalette.TextSecondary,
+    )
 }
 
 @Composable

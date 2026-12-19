@@ -405,7 +405,7 @@ private fun HeroBanner(
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
     val year = item.year.takeIf { it > 0 }?.toString()?.toLocalizedDigits()
-    val rating = item.contentRating?.takeIf { it.isNotBlank() }
+    val rating = item.tvdbContentRating?.takeIf { it.isNotBlank() }
     val runtime = if (item.type == MediaType.MOVIE) {
         (item.durationMinutes ?: item.tvdbRuntimeMinutes)?.takeIf { it > 0 }
     } else null

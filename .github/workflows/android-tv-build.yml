@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [ "tv-rebuild", "main", "tv-api-integration", "pre-v1.1" ]
   workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create the v1.2.9 GitHub Release from this run'
+        type: boolean
+        default: false
 
 concurrency:
   group: android-tv-build-${{ github.ref }}
@@ -86,24 +91,58 @@ jobs:
           TVDB_LIVE_TEST: '1'
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.2.8 artifact
+      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.2.9 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
           mkdir -p release
-          cp "$APK" release/Delfan-Android-TV-v1.2.8.apk
-          sha256sum release/Delfan-Android-TV-v1.2.8.apk | tee release/Delfan-Android-TV-v1.2.8.apk.sha256
+          cp "$APK" release/Delfan-Android-TV-v1.2.9.apk
+          (cd release && sha256sum Delfan-Android-TV-v1.2.9.apk | tee Delfan-Android-TV-v1.2.9.apk.sha256)
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("release/delfan-tv-v1.2.9-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("release/Delfan-Android-TV-v1.2.9.apk", "Delfan-Android-TV-v1.2.9.apk")
+              z.write("release/Delfan-Android-TV-v1.2.9.apk.sha256", "Delfan-Android-TV-v1.2.9.apk.sha256")
+          PY
 
-      - name: Upload Delfan Android TV v1.2.8 APK
+      - name: Upload Delfan Android TV v1.2.9 APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.2.8-apk
+          name: delfan-tv-v1.2.9-apk
           path: |
-            release/Delfan-Android-TV-v1.2.8.apk
-            release/Delfan-Android-TV-v1.2.8.apk.sha256
+            release/Delfan-Android-TV-v1.2.9.apk
+            release/Delfan-Android-TV-v1.2.9.apk.sha256
+            release/delfan-tv-v1.2.9-artifact.zip
           if-no-files-found: error
+
+  create-release:
+    name: Create v1.2.9 GitHub Release
+    needs: build-debug
+    if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download v1.2.9 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: delfan-tv-v1.2.9-apk
+          path: release
+
+      - name: Create GitHub Release with APK, checksum and ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.2.9 \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Delfan Android TV v1.2.9" \
+            --notes "Delfan Android TV v1.2.9: localized English genres and countries, US TVDB content ratings, English keyboard LTR with number row and Shift." \
+            release/Delfan-Android-TV-v1.2.9.apk \
+            release/Delfan-Android-TV-v1.2.9.apk.sha256 \
+            release/delfan-tv-v1.2.9-artifact.zip
 
   build-release:
     name: Build release APK (unsigned unless secrets are set)

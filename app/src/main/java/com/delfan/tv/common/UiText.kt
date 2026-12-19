@@ -125,7 +125,7 @@ object UiText {
         "بازیگران" to "Actors",
         "ژانرها" to "Genres",
         "کشور سازنده" to "Country",
-        "رده سنی" to "Age Rating",
+        "رده سنی" to "Content Rating",
         "مدت هر قسمت" to "Episode Runtime",
         "مدت زمان" to "Runtime",
         "تعداد فصل" to "Seasons",

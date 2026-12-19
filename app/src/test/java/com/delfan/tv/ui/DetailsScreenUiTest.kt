@@ -210,6 +210,42 @@ class DetailsScreenUiTest {
     }
 
     @Test
+    fun englishUiShowsEnglishGenresAndCountry() {
+        app.container.settings.setUiLanguage(UiLanguage.ENGLISH)
+        render("m1")
+        assertTrue(
+            "English genre names must appear",
+            rule.onAllNodesWithText("Drama", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "English country name must appear",
+            rule.onAllNodesWithText("Iran", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "Persian genre must not appear in English UI",
+            rule.onAllNodesWithText("درام", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "Persian country must not appear in English UI",
+            rule.onAllNodesWithText("ایران", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+
+    @Test
+    fun persianUiKeepsPersianGenresAndCountry() {
+        app.container.settings.setUiLanguage(UiLanguage.PERSIAN)
+        render("m1")
+        assertTrue(
+            "Persian genre names must stay in Persian UI",
+            rule.onAllNodesWithText("درام", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+        assertTrue(
+            "Persian country name must stay in Persian UI",
+            rule.onAllNodesWithText("ایران", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
     fun persianUiKeepsPersianOverview() {
         app.container.settings.setUiLanguage(UiLanguage.PERSIAN)
         render("m1")

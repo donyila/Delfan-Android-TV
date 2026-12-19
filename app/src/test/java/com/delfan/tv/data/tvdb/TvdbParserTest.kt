@@ -265,6 +265,37 @@ class TvdbParserTest {
     }
 
     @Test
+    fun parsesUsMovieRatingsAndIgnoresOtherCountries() {
+        fun movieRating(vararg rows: String): String? {
+            val raw = """{"data":{"id":1,"name":"Film","contentRatings":[${rows.joinToString(",")}]}}"""
+            return TvdbParser.parseExtended(raw, MediaType.MOVIE)?.contentRating
+        }
+        assertEquals("PG-13", movieRating("{\"name\":\"12\",\"country\":\"esp\"}", "{\"name\":\"PG-13\",\"country\":\"usa\"}"))
+        assertEquals("R", movieRating("{\"name\":\"R\",\"country\":\"us\"}"))
+        assertEquals("G", movieRating("{\"name\":\"G\",\"country\":\"usa\"}"))
+        assertEquals("Not Rated", movieRating("{\"name\":\"Not Rated\",\"country\":\"usa\"}"))
+        // Other countries are never used as a fallback for the US system.
+        assertNull(movieRating("{\"name\":\"18\",\"country\":\"gbr\"}", "{\"name\":\"12\",\"country\":\"fra\"}"))
+    }
+
+    @Test
+    fun parsesUsSeriesRatingsAndHandlesMissingOrInvalidData() {
+        fun seriesRating(vararg rows: String): String? {
+            val ratings = if (rows.isEmpty()) "[]" else rows.joinToString(",", "[", "]")
+            val raw = """{"data":{"id":2,"name":"Show","contentRatings":$ratings}}"""
+            return TvdbParser.parseExtended(raw, MediaType.SERIES)?.contentRating
+        }
+        assertEquals("TV-14", seriesRating("{\"name\":\"TV-14\",\"country\":\"usa\"}"))
+        assertEquals("TV-MA", seriesRating("{\"name\":\"18\",\"country\":\"gbr\"}", "{\"name\":\"TV-MA\",\"country\":\"usa\"}"))
+        assertEquals("TV-PG", seriesRating("{\"name\":\"TV-PG\",\"country\":\"usa\",\"contentType\":\"\"}"))
+        assertNull(seriesRating())
+        assertNull(seriesRating("{\"name\":\"\",\"country\":\"usa\"}"))
+        assertNull(seriesRating("{\"name\":\"16\",\"country\":\"gbr\"}"))
+        val invalid = """{"data":{"id":2,"name":"Show","contentRatings":[null,{"country":"usa"},{"name":"TV-14","country":""}]}}"""
+        assertNull(TvdbParser.parseExtended(invalid, MediaType.SERIES)?.contentRating)
+    }
+
+    @Test
     fun trailerUrlMustBeDirectMedia() {
         assertTrue(isPlayableTrailerUrl("http://example.com/Trailer/film.mp4"))
         assertTrue(isPlayableTrailerUrl("https://cdn.example.com/trailer.m3u8?token=1"))

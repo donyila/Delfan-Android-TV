@@ -105,6 +105,8 @@ data class MediaItem(
     /** TVDB landscape background only. Never a poster. */
     val backdropUrl: String? = null,
     val contentRating: String? = null,
+    /** TVDB United States content rating only (MPA for movies, TV guidelines for series). */
+    val tvdbContentRating: String? = null,
     val tvdbId: String? = null,
     val tvdbOverview: String? = null,
     val tvdbGenres: List<String> = emptyList(),

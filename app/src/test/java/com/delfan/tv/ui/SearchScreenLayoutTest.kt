@@ -73,7 +73,7 @@ class SearchScreenLayoutTest {
 
     private fun typeTehranAndWait() {
         clickKey("EN")
-        listOf("T", "E", "H", "R", "A", "N").forEach { clickKey(it) }
+        listOf("t", "e", "h", "r", "a", "n").forEach { clickKey(it) }
         rule.waitUntil(10_000) {
             rule.onAllNodesWithText("شب‌های تهران").fetchSemanticsNodes().isNotEmpty()
         }
@@ -98,6 +98,10 @@ class SearchScreenLayoutTest {
         rule.onNodeWithTag("search-results-grid").assertIsDisplayed()
         rule.onNodeWithTag("search-keyboard").assertIsDisplayed()
 
+        rule.onNodeWithText("tehran").assertExists()
+        rule.onNodeWithText("1").assertExists()
+        rule.onNodeWithText("0").assertExists()
+        rule.onNodeWithText("Shift").assertExists()
         val poster = rule.onAllNodesWithContentDescription("شب‌های تهران")[0].getBoundsInRoot()
         val width = poster.right - poster.left
         assertTrue("Search poster must be noticeably smaller than 96dp, got $width", width <= 80.dp)
@@ -108,12 +112,12 @@ class SearchScreenLayoutTest {
         renderSearch()
         typeTehranAndWait()
 
-        // Keyboard -> input (Up).
-        rule.onNode(hasText("Q") and hasClickAction())
+        // Keyboard -> input (Up from the top number row).
+        rule.onNode(hasText("1") and hasClickAction())
             .performSemanticsAction(SemanticsActions.RequestFocus)
         rule.waitForIdle()
-        rule.onNode(hasText("Q") and hasClickAction()).assertIsFocused()
-        rule.onNode(hasText("Q") and hasClickAction())
+        rule.onNode(hasText("1") and hasClickAction()).assertIsFocused()
+        rule.onNode(hasText("1") and hasClickAction())
             .performKeyInput { pressKey(Key.DirectionUp) }
         rule.waitForIdle()
         rule.onNodeWithTag("search-input").assertIsFocused()
@@ -144,15 +148,15 @@ class SearchScreenLayoutTest {
     fun backHidesKeyboardWithoutClearingQueryOrResults() {
         renderSearch()
         typeTehranAndWait()
-        rule.onNodeWithText("TEHRAN").assertExists()
+        rule.onNodeWithText("tehran").assertExists()
 
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(200)
         rule.waitForIdle()
 
-        rule.onNode(hasText("Q") and hasClickAction()).assertDoesNotExist()
-        rule.onNodeWithText("TEHRAN").assertExists()
+        rule.onNode(hasText("q") and hasClickAction()).assertDoesNotExist()
+        rule.onNodeWithText("tehran").assertExists()
         rule.onNodeWithText("شب‌های تهران").assertExists()
         rule.onNodeWithTag("search-input").assertIsFocused()
     }

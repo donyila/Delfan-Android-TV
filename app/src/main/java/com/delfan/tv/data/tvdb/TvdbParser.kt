@@ -1,5 +1,6 @@
 package com.delfan.tv.data.tvdb
 
+import com.delfan.tv.common.CountryNames
 import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.domain.model.CastMember
 import com.delfan.tv.domain.model.MediaType
@@ -319,22 +320,21 @@ object TvdbParser {
         return result
     }
 
+    /**
+     * TVDB content ratings: only the United States entry is valid for display.
+     * Other countries are ignored even when no US rating exists; ratings are
+     * never converted from one country's system to another.
+     */
     private fun parseContentRating(array: JSONArray?): String? {
         if (array == null || array.length() == 0) return null
-        val rows = ArrayList<Pair<Int, String>>()
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val name = obj.optString("name").trim()
             if (name.isBlank()) continue
-            val country = obj.optString("country").lowercase()
-            val priority = when (country) {
-                "usa", "us" -> 0
-                "gbr", "uk" -> 1
-                else -> 2
-            }
-            rows += priority to name
+            val country = obj.optString("country").trim().lowercase()
+            if (country in US_COUNTRIES) return name
         }
-        return rows.sortedBy { it.first }.firstOrNull()?.second
+        return null
     }
 
     private fun parseTrailer(array: JSONArray?): String? {
@@ -348,41 +348,7 @@ object TvdbParser {
 
     private const val MAX_CAST_MEMBERS = 24
 
-    private fun localizeCountry(raw: String): String {
-        val code = raw.trim().lowercase()
-        return when (code) {
-            "usa", "us", "united states", "united states of america" -> "آمریکا"
-            "gbr", "uk", "united kingdom" -> "انگلستان"
-            "can", "canada" -> "کانادا"
-            "aus", "australia" -> "استرالیا"
-            "fra", "france" -> "فرانسه"
-            "deu", "germany" -> "آلمان"
-            "jpn", "japan" -> "ژاپن"
-            "kor", "south korea", "korea" -> "کره جنوبی"
-            "chn", "china" -> "چین"
-            "ind", "india" -> "هند"
-            "ita", "italy" -> "ایتالیا"
-            "esp", "spain" -> "اسپانیا"
-            "tur", "turkey" -> "ترکیه"
-            "irn", "iran" -> "ایران"
-            "swe", "sweden" -> "سوئد"
-            "nor", "norway" -> "نروژ"
-            "dnk", "denmark" -> "دانمارک"
-            "mex", "mexico" -> "مکزیک"
-            "bra", "brazil" -> "برزیل"
-            "rus", "russia" -> "روسیه"
-            "pol", "poland" -> "لهستان"
-            "nld", "netherlands" -> "هلند"
-            "bel", "belgium" -> "بلژیک"
-            "che", "switzerland" -> "سوئیس"
-            "aut", "austria" -> "اتریش"
-            "irl", "ireland" -> "ایرلند"
-            "nzl", "new zealand" -> "نیوزیلند"
-            "arg", "argentina" -> "آرژانتین"
-            "tha", "thailand" -> "تایلند"
-            "hkg", "hong kong" -> "هنگ‌کنگ"
-            "twn", "taiwan" -> "تایوان"
-            else -> raw.trim()
-        }
-    }
+    private val US_COUNTRIES = setOf("usa", "us", "united states", "united states of america")
+
+    private fun localizeCountry(raw: String): String = CountryNames.toPersian(raw)
 }
