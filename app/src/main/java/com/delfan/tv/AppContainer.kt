@@ -41,7 +41,7 @@ class AppContainer(context: Context) {
     private val client = DelfanApiClient(appContext, http, provider, sessions, settings)
     private val remoteAuth = RemoteAuthRepository(client, sessions, settings)
     val auth: AuthRepository = remoteAuth
-    private val remoteCatalog = DelfanRemoteRepository(client, sessions, settings) { remoteAuth.state.value }
+    private val remoteCatalog = DelfanRemoteRepository(appContext, client, sessions, settings) { remoteAuth.state.value }
     private val sampleCatalog = SampleDelfanRepository()
     val tvdb = TvdbRepository(
         context = appContext,
@@ -98,10 +98,23 @@ class DelfanTvApplication : Application() {
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
             .build()
+        // Persistent disk cache for all images (poster/backdrop/logo/cast).
+        val imageCacheDir = cacheDir.resolve("image_cache")
+        imageCacheDir.mkdirs()
+        val diskCache = coil.disk.DiskCache.Builder()
+            .directory(imageCacheDir)
+            .maxSizeBytes(300L * 1024 * 1024)
+            .build()
         // Count image fetch/decode outcomes for TVDB diagnostics without logging URLs.
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .okHttpClient(imageHttp)
+                .diskCache(diskCache)
+                .memoryCache {
+                    coil.memory.MemoryCache.Builder(this)
+                        .maxSizePercent(0.25)
+                        .build()
+                }
                 .eventListener(container.tvdb.coilEventListener)
                 .build()
         )

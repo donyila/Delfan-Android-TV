@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create the v1.2.9 GitHub Release from this run'
+        description: 'Create the v1.3.0 GitHub Release from this run'
         type: boolean
         default: false
 
@@ -91,58 +91,58 @@ jobs:
           TVDB_LIVE_TEST: '1'
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.2.9 artifact
+      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.3.0 artifact
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
           mkdir -p release
-          cp "$APK" release/Delfan-Android-TV-v1.2.9.apk
-          (cd release && sha256sum Delfan-Android-TV-v1.2.9.apk | tee Delfan-Android-TV-v1.2.9.apk.sha256)
+          cp "$APK" release/Delfan-Android-TV-v1.3.0.apk
+          (cd release && sha256sum Delfan-Android-TV-v1.3.0.apk | tee Delfan-Android-TV-v1.3.0.apk.sha256)
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("release/delfan-tv-v1.2.9-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              z.write("release/Delfan-Android-TV-v1.2.9.apk", "Delfan-Android-TV-v1.2.9.apk")
-              z.write("release/Delfan-Android-TV-v1.2.9.apk.sha256", "Delfan-Android-TV-v1.2.9.apk.sha256")
+          with zipfile.ZipFile("release/delfan-tv-v1.3.0-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("release/Delfan-Android-TV-v1.3.0.apk", "Delfan-Android-TV-v1.3.0.apk")
+              z.write("release/Delfan-Android-TV-v1.3.0.apk.sha256", "Delfan-Android-TV-v1.3.0.apk.sha256")
           PY
 
-      - name: Upload Delfan Android TV v1.2.9 APK
+      - name: Upload Delfan Android TV v1.3.0 APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.2.9-apk
+          name: delfan-tv-v1.3.0-apk
           path: |
-            release/Delfan-Android-TV-v1.2.9.apk
-            release/Delfan-Android-TV-v1.2.9.apk.sha256
-            release/delfan-tv-v1.2.9-artifact.zip
+            release/Delfan-Android-TV-v1.3.0.apk
+            release/Delfan-Android-TV-v1.3.0.apk.sha256
+            release/delfan-tv-v1.3.0-artifact.zip
           if-no-files-found: error
 
   create-release:
-    name: Create v1.2.9 GitHub Release
+    name: Create v1.3.0 GitHub Release
     needs: build-debug
     if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download v1.2.9 artifact
+      - name: Download v1.3.0 artifact
         uses: actions/download-artifact@v4
         with:
-          name: delfan-tv-v1.2.9-apk
+          name: delfan-tv-v1.3.0-apk
           path: release
 
       - name: Create GitHub Release with APK, checksum and ZIP
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.2.9 \
+          gh release create v1.3.0 \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Delfan Android TV v1.2.9" \
-            --notes "Delfan Android TV v1.2.9: localized English genres and countries, US TVDB content ratings, English keyboard LTR with number row and Shift." \
-            release/Delfan-Android-TV-v1.2.9.apk \
-            release/Delfan-Android-TV-v1.2.9.apk.sha256 \
-            release/delfan-tv-v1.2.9-artifact.zip
+            --title "Delfan Android TV v1.3.0" \
+            --notes "Delfan Android TV v1.3.0: splash screen, Home image preload, global image and data cache." \
+            release/Delfan-Android-TV-v1.3.0.apk \
+            release/Delfan-Android-TV-v1.3.0.apk.sha256 \
+            release/delfan-tv-v1.3.0-artifact.zip
 
   build-release:
     name: Build release APK (unsigned unless secrets are set)

@@ -34,12 +34,15 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.delfan.tv.ui.screens.DelfanSplashScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +66,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.delfan.tv.DelfanTvApplication
+import coil.ImageLoader
+import coil.request.ImageRequest
+import com.delfan.tv.domain.model.HomeContent
+import kotlinx.coroutines.Dispatchers
 import com.delfan.tv.R
 import com.delfan.tv.common.AppLocale
 import com.delfan.tv.common.tr
@@ -125,6 +132,27 @@ fun DelfanApp() {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showRail = shouldShowRail(currentRoute)
+
+    // Splash is shown until essential initialization and Home image preload finish.
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            // Ensure Home data is loaded first.
+            val currentMode = container.settings.dataMode.value
+            container.catalogFor(currentMode).home()
+        }
+        // Preload Home images via Coil so they are cached for Home.
+        runCatching { preloadHomeImages(context, container, container.settings.dataMode.value) }
+        // Small minimum display so splash doesn't flash.
+        kotlinx.coroutines.delay(300)
+        showSplash = false
+    }
+
+    if (showSplash) {
+        BackHandler { /* consume back during splash */ }
+        DelfanSplashScreen()
+        return
+    }
 
     // The outer shell is LTR so the rail is always on the left (as in the
     // design reference). Screen content is RTL for Persian.
@@ -461,6 +489,52 @@ private fun RailItem(
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White,
                     maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+
+/** Preloads the Hero backdrop/poster/logo and visible Home posters into Coil cache. */
+private suspend fun preloadHomeImages(
+    context: android.content.Context,
+    container: com.delfan.tv.AppContainer,
+    mode: com.delfan.tv.domain.repository.DataMode,
+) {
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val home: HomeContent = runCatching { container.catalogFor(mode).home() }.getOrNull() ?: return@withContext
+        val urls = linkedSetOf<String>()
+        home.hero.take(3).forEach { hero ->
+            val enriched = runCatching {
+                container.tvdb.enrich(
+                    hero,
+                    includeEpisodes = false,
+                    priority = com.delfan.tv.data.tvdb.TvdbPriority.HIGH,
+                    language = container.settings.uiLanguage.value,
+                )
+            }.getOrNull()
+            (listOf(enriched, hero).filterNotNull()).forEach { it2 ->
+                it2.backdropUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                it2.logoUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                it2.posterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                it2.delfanPosterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                it2.delfanArtworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+            }
+        }
+        home.rows.forEach { row ->
+            row.items.take(12).forEach { item ->
+                item.posterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                item.delfanPosterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                item.artworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                item.delfanArtworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+            }
+        }
+        val loader = coil.Coil.imageLoader(context)
+        urls.forEach { url ->
+            runCatching {
+                loader.enqueue(
+                    ImageRequest.Builder(context).data(url).build()
                 )
             }
         }

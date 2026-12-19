@@ -20,12 +20,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** API-backed catalogue using the endpoints extracted from the original APK. */
 class DelfanRemoteRepository(
+    private val context: android.content.Context,
     private val client: DelfanApiClient,
     private val store: SecureSessionStore,
     private val settings: SettingsRepository,
     private val authState: () -> AuthState,
 ) : DelfanRepository {
 
+    private val prefs = context.getSharedPreferences("delfan_remote_cache", android.content.Context.MODE_PRIVATE)
     private val detailCache = ConcurrentHashMap<String, DetailResult>()
     private val metadataCache = ConcurrentHashMap<String, Pair<Long, DetailResult>>()
 
@@ -65,12 +67,27 @@ class DelfanRemoteRepository(
 
     override suspend fun home(): HomeContent {
         syncTitleLanguageCache()
-        val cached = homeCache
         val now = System.currentTimeMillis()
+        val langKey = if (settings.showEnglishTitles.value) "en" else "fa"
+        val diskKey = "home_json_$langKey"
+        // In-memory cache first.
+        val cached = homeCache
         if (cached != null && now - cached.first < HOME_CACHE_TTL_MS) return cached.second
+        // Disk cache next (survives restart).
+        val diskRaw = prefs.getString(diskKey, null)
+        val diskTime = prefs.getLong("${diskKey}_t", 0L)
+        if (diskRaw != null && now - diskTime < HOME_CACHE_TTL_MS) {
+            val parsed = runCatching { withContext(Dispatchers.Default) { DtoParser.home(diskRaw) } }.getOrNull()
+            if (parsed != null) {
+                homeCache = diskTime to parsed
+                return parsed
+            }
+        }
         val obj = api(DelfanProtocol.FILE_VIDEOS, "vitrin")
-        val content = withContext(Dispatchers.Default) { DtoParser.home(obj.toString()) }
+        val raw = obj.toString()
+        val content = withContext(Dispatchers.Default) { DtoParser.home(raw) }
         homeCache = now to content
+        prefs.edit().putString(diskKey, raw).putLong("${diskKey}_t", now).apply()
         return content
     }
 
@@ -148,13 +165,31 @@ class DelfanRemoteRepository(
 
     suspend fun playbackDetail(id: String): DetailResult? {
         syncTitleLanguageCache()
+        val langKey = if (settings.showEnglishTitles.value) "en" else "fa"
+        val diskKey = "detail_json_${id}_$langKey"
+        // In-memory cache first.
+        detailCache[id]?.let { return it }
+        // Disk cache next.
+        val diskRaw = prefs.getString(diskKey, null)
+        val diskTime = prefs.getLong("${diskKey}_t", 0L)
+        if (diskRaw != null && System.currentTimeMillis() - diskTime < METADATA_CACHE_TTL_MS * 6L) {
+            val parsed = runCatching { withContext(Dispatchers.Default) { DtoParser.detail(diskRaw) } }.getOrNull()
+            if (parsed != null) {
+                detailCache[id] = parsed
+                return parsed
+            }
+        }
         val obj = api(
             file = DelfanProtocol.FILE_VIDEOS,
             action = "detials",
             params = listOf("id" to id, "is_mobile" to "1"),
         )
-        val result = withContext(Dispatchers.Default) { DtoParser.detail(obj.toString()) }
-        if (result != null) detailCache[id] = result
+        val raw = obj.toString()
+        val result = withContext(Dispatchers.Default) { DtoParser.detail(raw) }
+        if (result != null) {
+            detailCache[id] = result
+            prefs.edit().putString(diskKey, raw).putLong("${diskKey}_t", System.currentTimeMillis()).apply()
+        }
         return result
     }
 
