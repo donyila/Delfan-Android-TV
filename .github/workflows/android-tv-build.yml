@@ -119,7 +119,7 @@ jobs:
           sha256sum Delfan-Android-TV-v1.3.2-debug.apk | tee Delfan-Android-TV-v1.3.2-debug.apk.sha256
           APK_SIZE=$(stat -c%s Delfan-Android-TV-v1.3.2-debug.apk)
           APK_SHA=$(cut -d' ' -f1 Delfan-Android-TV-v1.3.2-debug.apk.sha256)
-          CERT_SHA=$(grep -m1 "Signer #1 certificate SHA-256 digest:" "$VERIFY_LOG" | sed 's/.*digest: //')
+          CERT_SHA=$(grep -m1 -E "Signer( #[0-9]+)?:? certificate SHA-256 digest:" "$VERIFY_LOG" | sed -E 's/.*SHA-256 digest: *//')
           test -n "$CERT_SHA"
           cat > BUILD-INFO.txt <<EOF
           Delfan Android TV Debug APK
