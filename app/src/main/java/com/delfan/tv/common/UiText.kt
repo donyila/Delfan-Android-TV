@@ -120,6 +120,7 @@ object UiText {
         "تیزر" to "Trailer",
         "داستان" to "Story",
         "توضیحی برای این عنوان ثبت نشده است." to "No description is available for this title.",
+        "در حال دریافت داستان…" to "Loading story…",
         "نام اصلی: {0}" to "Original title: {0}",
         "بازیگران" to "Actors",
         "ژانرها" to "Genres",

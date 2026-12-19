@@ -5,6 +5,7 @@ import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.Season
+import com.delfan.tv.domain.repository.UiLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -94,6 +95,36 @@ class TvdbApplierTest {
         // Playback id and streams stay Delfan's.
         assertEquals("100-s1-e1", ep.id)
         assertEquals(emptyList<Any>(), ep.streams)
+    }
+
+    @Test
+    fun englishUiNeverKeepsPersianEpisodeDescription() {
+        val persianEpisode = delfanItem().let { item ->
+            item.copy(
+                seasons = item.seasons.map { season ->
+                    season.copy(
+                        episodes = season.episodes.map { it.copy(description = "توضیح فارسی قسمت") }
+                    )
+                }
+            )
+        }
+        val metaWithoutEpisodeOverview = meta().copy(
+            episodes = listOf(
+                TvdbEpisodeInfo(
+                    seasonNumber = 1,
+                    number = 1,
+                    name = "Pilot",
+                    overview = "",
+                    imageUrl = null,
+                    runtimeMinutes = null,
+                )
+            )
+        )
+        val english = TvdbApplier.apply(persianEpisode, metaWithoutEpisodeOverview, UiLanguage.ENGLISH)
+        assertEquals("", english.seasons.single().episodes.single().description)
+
+        val persian = TvdbApplier.apply(persianEpisode, metaWithoutEpisodeOverview, UiLanguage.PERSIAN)
+        assertEquals("توضیح فارسی قسمت", persian.seasons.single().episodes.single().description)
     }
 
     @Test

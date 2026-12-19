@@ -63,6 +63,8 @@ import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import com.delfan.tv.AppContainer
+import com.delfan.tv.common.AppLocale
+import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.common.formatImdb
 import com.delfan.tv.common.formatMinutes
 import com.delfan.tv.common.isPlayableTrailerUrl
@@ -75,6 +77,7 @@ import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.ui.components.BackdropArt
 import com.delfan.tv.ui.components.LocalShowEnglishTitles
 import com.delfan.tv.ui.components.LocalTvdbRepository
@@ -106,6 +109,7 @@ fun HomeScreen(
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
     var reload by remember { mutableStateOf(0) }
     val state = loadState("home-$mode", mode, reload) {
         container.catalogFor(mode).home()
@@ -118,12 +122,18 @@ fun HomeScreen(
             progress = container.settings.watchProgress.collectAsStateWithLifecycle().value,
             mode = mode,
             initialFocusKey = container.homeFocusKey,
+            language = uiLanguage,
             onFocusKeyChange = { container.homeFocusKey = it },
             enrichHero = { hero ->
                 val repo = container.catalogFor(mode)
                 val detailed = runCatching { repo.item(hero.id) }.getOrNull() ?: hero
                 runCatching {
-                    container.tvdb.enrich(detailed, includeEpisodes = false, priority = TvdbPriority.HIGH)
+                    container.tvdb.enrich(
+                        detailed,
+                        includeEpisodes = false,
+                        priority = TvdbPriority.HIGH,
+                        language = uiLanguage,
+                    )
                 }.getOrDefault(detailed)
             },
             resolveContinueItem = { id ->
@@ -145,6 +155,7 @@ internal fun HomeContentPane(
     progress: List<WatchProgress>,
     mode: DataMode,
     initialFocusKey: String? = null,
+    language: UiLanguage = AppLocale.current,
     onFocusKeyChange: (String) -> Unit = {},
     enrichHero: suspend (MediaItem) -> MediaItem = { it },
     resolveContinueItem: suspend (String) -> MediaItem? = { null },
@@ -159,6 +170,7 @@ internal fun HomeContentPane(
         initialValue = baseHeroes,
         key1 = baseHeroes.map { it.id },
         key2 = mode,
+        key3 = language,
     ) {
         value = baseHeroes
         if (baseHeroes.isNotEmpty()) {
@@ -385,7 +397,7 @@ private fun HeroBanner(
 ) {
     val context = LocalContext.current
     val tvdb = LocalTvdbRepository.current
-    val overview = item.description.ifBlank { item.tvdbOverview.orEmpty() }
+    val overview = OverviewSelection.forLanguage(item, AppLocale.current)
     val logoUrl = item.logoUrl?.takeIf { it.startsWith("http") }
     val logoRequest = remember(context, logoUrl) {
         ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()

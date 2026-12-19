@@ -196,6 +196,30 @@ class DetailsScreenUiTest {
     }
 
     @Test
+    fun englishUiNeverShowsPersianOverviewAndUsesEnglishFallback() {
+        app.container.settings.setUiLanguage(UiLanguage.ENGLISH)
+        render("m1")
+        assertTrue(
+            "Persian Delfan overview must not appear in English UI",
+            rule.onAllNodesWithText("راننده شب‌کار", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
+        assertTrue(
+            "English empty fallback must appear",
+            rule.onAllNodesWithText("No description is available for this title.").fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
+    fun persianUiKeepsPersianOverview() {
+        app.container.settings.setUiLanguage(UiLanguage.PERSIAN)
+        render("m1")
+        assertTrue(
+            "Persian overview must stay visible in Persian UI",
+            rule.onAllNodesWithText("راننده شب‌کار", substring = true).fetchSemanticsNodes().isNotEmpty(),
+        )
+    }
+
+    @Test
     fun completedMovieShowsPlayNotResume() {
         app.container.settings.saveProgress(
             WatchProgress(

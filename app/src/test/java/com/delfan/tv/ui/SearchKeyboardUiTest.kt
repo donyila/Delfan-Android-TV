@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
@@ -65,7 +68,11 @@ class SearchKeyboardUiTest {
     }
 
     private fun clickKey(label: String) {
-        rule.onNode(hasText(label) and hasClickAction()).performClick()
+        // The search input is focusable and can show the same single letter as a key.
+        val keyMatcher = hasText(label) and hasClickAction() and SemanticsMatcher("not search input") {
+            it.config.getOrNull(SemanticsProperties.TestTag) != "search-input"
+        }
+        rule.onNode(keyMatcher).performClick()
         rule.waitForIdle()
     }
 

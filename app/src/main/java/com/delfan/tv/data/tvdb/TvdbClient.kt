@@ -187,12 +187,32 @@ class TvdbClient(
         return TvdbParser.parseExtended(json.toString(), type)
     }
 
-    suspend fun episodes(seriesId: String): List<TvdbEpisodeInfo> {
+    /** English (or another language) translation record for a movie or series. */
+    suspend fun translation(
+        type: MediaType,
+        tvdbId: String,
+        language: String = "eng",
+    ): TvdbTranslation? {
+        val path = if (type == MediaType.SERIES) {
+            "/series/$tvdbId/translations/$language"
+        } else {
+            "/movies/$tvdbId/translations/$language"
+        }
+        val json = getObject(path) ?: return null
+        return TvdbParser.parseTranslation(json.toString())
+    }
+
+    suspend fun episodes(seriesId: String, language: String? = null): List<TvdbEpisodeInfo> {
         val result = ArrayList<TvdbEpisodeInfo>()
         var page = 0
+        val path = if (language.isNullOrBlank()) {
+            "/series/$seriesId/episodes/default"
+        } else {
+            "/series/$seriesId/episodes/default/$language"
+        }
         while (page < MAX_EPISODE_PAGES) {
             val json = getObject(
-                path = "/series/$seriesId/episodes/default",
+                path = path,
                 query = mapOf("page" to page.toString()),
             ) ?: break
             val (episodes, hasNext) = TvdbParser.parseEpisodesPage(json.toString())

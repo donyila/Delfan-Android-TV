@@ -33,6 +33,16 @@ object TvdbParser {
         return result
     }
 
+    fun parseTranslation(raw: String): TvdbTranslation? {
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val data = root.optJSONObject("data") ?: return null
+        val language = data.optString("language").trim()
+        val name = data.optString("name").trim().takeIf { it.isNotBlank() }
+        val overview = data.optString("overview").trim().takeIf { it.isNotBlank() }
+        if (name == null && overview == null) return null
+        return TvdbTranslation(language = language, name = name, overview = overview)
+    }
+
     fun parseExtended(raw: String, type: MediaType): TvdbMediaMetadata? {
         val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         val data = root.optJSONObject("data") ?: return null

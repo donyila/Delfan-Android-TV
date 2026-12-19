@@ -98,6 +98,22 @@ class TvdbParserTest {
     }
 
     @Test
+    fun parsesEnglishTranslationRecord() {
+        val raw = """
+            {"status":"success","data":{
+              "language":"eng","name":"Inception",
+              "overview":"A thief steals secrets from dreams."
+            }}
+        """.trimIndent()
+        val translation = TvdbParser.parseTranslation(raw)
+        assertNotNull(translation)
+        assertEquals("eng", translation!!.language)
+        assertEquals("Inception", translation.name)
+        assertEquals("A thief steals secrets from dreams.", translation.overview)
+        assertNull(TvdbParser.parseTranslation("""{"status":"success","data":{"language":"eng"}}"""))
+    }
+
+    @Test
     fun parsesEpisodesPageAndNextLink() {
         val raw = """
             {"data":{"episodes":[

@@ -257,6 +257,7 @@ fun PosterCard(
     widthDp: Dp? = null,
     focusRequester: FocusRequester? = null,
     onFocus: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     // Every poster card (Home rows, related, search, catalogue, account)
     // enriches itself from TVDB. The Delfan item is shown first.
@@ -293,20 +294,26 @@ fun PosterCard(
         if (showTitle) {
             Text(
                 text = enriched.displayTitle(LocalShowEnglishTitles.current),
-                style = MaterialTheme.typography.labelLarge,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                 color = DelfanPalette.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                modifier = Modifier.padding(
+                    top = if (compact) 3.dp else 6.dp,
+                    start = if (compact) 2.dp else 4.dp,
+                    end = if (compact) 2.dp else 4.dp,
+                ),
             )
-            Text(
-                text = (enriched.year.takeIf { it > 0 } ?: item.year.takeIf { it > 0 })
-                    ?.toString()?.toLocalizedDigits().orEmpty(),
-                style = MaterialTheme.typography.labelMedium,
-                color = DelfanPalette.TextMuted,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+            if (!compact) {
+                Text(
+                    text = (enriched.year.takeIf { it > 0 } ?: item.year.takeIf { it > 0 })
+                        ?.toString()?.toLocalizedDigits().orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DelfanPalette.TextMuted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }

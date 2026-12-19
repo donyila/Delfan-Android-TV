@@ -14,6 +14,13 @@ data class TvdbSearchResult(
     val aliases: List<String> = emptyList(),
 )
 
+/** One TVDB translation record (for example `/series/{id}/translations/eng`). */
+data class TvdbTranslation(
+    val language: String,
+    val name: String?,
+    val overview: String?,
+)
+
 data class TvdbArtwork(
     val image: String,
     val type: Int,
@@ -39,6 +46,7 @@ data class TvdbMediaMetadata(
     val type: String,
     val name: String,
     val year: Int?,
+    /** Overview in the language requested for this cache entry. */
     val overview: String?,
     /** ClearLogo (series type 23, movie type 25) in English or with no language tag. */
     val logoUrl: String?,

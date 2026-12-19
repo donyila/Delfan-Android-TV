@@ -1,8 +1,10 @@
 package com.delfan.tv.data.tvdb
 
 import android.content.Context
+import com.delfan.tv.common.AppLocale
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
+import com.delfan.tv.domain.repository.UiLanguage
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -38,6 +40,7 @@ class TvdbRepositoryMockTest {
         context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("delfan_tvdb_cache_v4", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("delfan_tvdb_diagnostics", Context.MODE_PRIVATE).edit().clear().commit()
+        AppLocale.current = UiLanguage.PERSIAN
     }
 
     @After
@@ -89,6 +92,22 @@ class TvdbRepositoryMockTest {
           ]
         }}
         """.trimIndent()
+    )
+
+    private fun searchResultWithOverview(overview: String) = jsonResponse(
+        """{"status":"success","data":[{"tvdb_id":"113","name":"Inception","year":"2010","type":"movie","overview":"$overview"}]}"""
+    )
+
+    private fun extendedWithOverview(overview: String) = jsonResponse(
+        """
+        {"status":"success","data":{
+          "id":113,"name":"Inception","year":"2010","overview":"$overview","runtime":148
+        }}
+        """.trimIndent()
+    )
+
+    private fun translation(overview: String) = jsonResponse(
+        """{"status":"success","data":{"language":"eng","name":"Inception","overview":"$overview"}}"""
     )
 
     private fun repository(apiKey: String = "test-key") = TvdbRepository(
@@ -162,6 +181,65 @@ class TvdbRepositoryMockTest {
         val cached = repo.enrich(unmatched)
         assertNull(cached.backdropUrl)
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun englishUiFetchesEnglishTranslationAndCachesLanguagesSeparately() = runBlocking {
+        val persianTvdbOverview = "خلاصه فارسی از TVDB"
+        val englishTvdbOverview = "A thief steals dreams in English."
+        server.enqueue(login())
+        server.enqueue(searchResult())
+        server.enqueue(extendedWithOverview(persianTvdbOverview))
+        server.enqueue(translation(englishTvdbOverview))
+
+        val repo = repository()
+        val target = item(id = "lang-1")
+        val english = repo.enrich(target, language = UiLanguage.ENGLISH)
+        assertEquals(englishTvdbOverview, english.tvdbOverview)
+        assertEquals(4, server.requestCount)
+        assertEquals("/v4/login", server.takeRequest().path)
+        assertTrue(server.takeRequest().path!!.startsWith("/v4/search"))
+        assertEquals("/v4/movies/113/extended", server.takeRequest().path)
+        assertEquals("/v4/movies/113/translations/eng", server.takeRequest().path)
+
+        // Persian uses its own cache entry and keeps the TVDB default overview.
+        server.enqueue(extendedWithOverview(persianTvdbOverview))
+        val persian = repo.enrich(target, language = UiLanguage.PERSIAN)
+        assertEquals(persianTvdbOverview, persian.tvdbOverview)
+        assertEquals(5, server.requestCount)
+
+        // Switching back to English reuses the English entry with no new request.
+        val englishAgain = repo.enrich(target, language = UiLanguage.ENGLISH)
+        assertEquals(englishTvdbOverview, englishAgain.tvdbOverview)
+        assertEquals(5, server.requestCount)
+
+        // Both language entries survive an app restart on disk.
+        val restarted = repository()
+        assertEquals(englishTvdbOverview, restarted.enrich(target, language = UiLanguage.ENGLISH).tvdbOverview)
+        assertEquals(persianTvdbOverview, restarted.enrich(target, language = UiLanguage.PERSIAN).tvdbOverview)
+        assertEquals(5, server.requestCount)
+    }
+
+    @Test
+    fun englishOverviewFallsBackToEnglishSearchOverviewThenBlankInsteadOfPersian() = runBlocking {
+        server.enqueue(login())
+        server.enqueue(searchResultWithOverview("A thief steals dreams (search)."))
+        server.enqueue(extendedWithOverview("خلاصه فارسی از TVDB"))
+        server.enqueue(jsonResponse("""{"status":"failure"}""", code = 404))
+
+        val repo = repository()
+        val fallback = repo.enrich(item(id = "fallback-1"), language = UiLanguage.ENGLISH)
+        assertEquals("A thief steals dreams (search).", fallback.tvdbOverview)
+
+        // No English text anywhere: keep the overview empty instead of Persian.
+        server.enqueue(searchResult())
+        server.enqueue(extendedWithOverview("خلاصه فارسی از TVDB"))
+        server.enqueue(jsonResponse("""{"status":"failure"}""", code = 404))
+        val noEnglish = repo.enrich(
+            item(id = "fallback-2").copy(title = "Inception", originalTitle = null),
+            language = UiLanguage.ENGLISH,
+        )
+        assertNull(noEnglish.tvdbOverview)
     }
 
     @Test

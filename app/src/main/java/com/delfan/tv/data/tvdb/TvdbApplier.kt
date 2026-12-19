@@ -1,7 +1,9 @@
 package com.delfan.tv.data.tvdb
 
+import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
+import com.delfan.tv.domain.repository.UiLanguage
 
 /**
  * Applies TVDB artwork and metadata to a Delfan item without touching Delfan
@@ -15,7 +17,11 @@ import com.delfan.tv.domain.model.MediaType
  */
 object TvdbApplier {
 
-    fun apply(item: MediaItem, meta: TvdbMediaMetadata): MediaItem {
+    fun apply(
+        item: MediaItem,
+        meta: TvdbMediaMetadata,
+        language: UiLanguage = UiLanguage.PERSIAN,
+    ): MediaItem {
         val delfanPoster = item.delfanPosterUrl ?: item.posterUrl
         val delfanArtwork = item.delfanArtworkUrl ?: item.artworkUrl
 
@@ -28,7 +34,11 @@ object TvdbApplier {
                     val enriched = byKey[season.number to episode.number] ?: return@map episode
                     episode.copy(
                         title = enriched.name.ifBlank { episode.title },
-                        description = enriched.overview.ifBlank { episode.description },
+                        description = OverviewSelection.episodeDescription(
+                            delfanDescription = episode.description,
+                            tvdbOverview = enriched.overview,
+                            language = language,
+                        ),
                         durationMinutes = enriched.runtimeMinutes ?: episode.durationMinutes,
                         thumbnailUrl = enriched.imageUrl ?: episode.thumbnailUrl,
                     )

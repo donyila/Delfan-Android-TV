@@ -3,9 +3,12 @@ package com.delfan.tv.data.tvdb
 import android.content.Context
 import android.content.SharedPreferences
 import com.delfan.tv.BuildConfig
+import com.delfan.tv.common.AppLocale
+import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.domain.model.CastMember
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
+import com.delfan.tv.domain.repository.UiLanguage
 import coil.EventListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -115,20 +118,21 @@ class TvdbRepository(
         item: MediaItem,
         includeEpisodes: Boolean = false,
         priority: TvdbPriority = TvdbPriority.NORMAL,
+        language: UiLanguage = AppLocale.current,
     ): MediaItem {
         if (item.isSample) return item
         if (!enabled && detailProvider == null) return item
         // Priority is advisory: high-priority callers are launched before
         // prefetch callers by the UI, and the gate bounds network concurrency.
-        val key = cacheKey(item)
+        val key = cacheKey(item, language)
         return withContext(Dispatchers.IO) {
-            var entry = resolveEntry(item, key, priority)
+            var entry = resolveEntry(item, key, priority, language)
             if (includeEpisodes && item.type == MediaType.SERIES && entry?.meta != null) {
-                val withEpisodes = ensureEpisodes(item, key, entry, priority)
+                val withEpisodes = ensureEpisodes(item, key, entry, priority, language)
                 if (withEpisodes != null) entry = withEpisodes
             }
             val meta = entry?.meta
-            val applied = if (meta != null) TvdbApplier.apply(item, meta) else item
+            val applied = if (meta != null) TvdbApplier.apply(item, meta, language) else item
             // Delfan list rows only carry the old thumbnail host. The detail
             // endpoint returns the working Delfan poster; apply it even when
             // TVDB has no match so posters never depend on a dead CDN.
@@ -141,11 +145,11 @@ class TvdbRepository(
     }
 
     /** Starts a low-priority background lookup for an off-screen item. */
-    fun prefetch(item: MediaItem) {
+    fun prefetch(item: MediaItem, language: UiLanguage = AppLocale.current) {
         if (item.isSample) return
         if (!enabled && detailProvider == null) return
         scope.launch {
-            runCatching { enrich(item, includeEpisodes = false, priority = TvdbPriority.LOW) }
+            runCatching { enrich(item, includeEpisodes = false, priority = TvdbPriority.LOW, language = language) }
         }
     }
 
@@ -154,16 +158,21 @@ class TvdbRepository(
         diagnosticsTracker.recordImage(success, error)
     }
 
-    private suspend fun resolveEntry(item: MediaItem, key: String, priority: TvdbPriority): CacheEntry? {
-        cachedEntry(item.id, key, System.currentTimeMillis())?.let { return it }
+    private suspend fun resolveEntry(
+        item: MediaItem,
+        key: String,
+        priority: TvdbPriority,
+        language: UiLanguage,
+    ): CacheEntry? {
+        cachedEntry(key, System.currentTimeMillis())?.let { return it }
         val deferred = synchronized(inFlight) {
             inFlight[key] ?: scope.async(start = CoroutineStart.LAZY) {
                 try {
-                    val fresh = cachedEntry(item.id, key, System.currentTimeMillis())
+                    val fresh = cachedEntry(key, System.currentTimeMillis())
                     if (fresh != null) {
                         fresh
                     } else {
-                        gate.withPermit { fetchAndStore(item, key) }
+                        gate.withPermit { fetchAndStore(item, key, language) }
                     }
                 } catch (error: Exception) {
                     TvdbLog.d("item mediaId=${item.id} result=exception type=${error.javaClass.simpleName}")
@@ -182,21 +191,24 @@ class TvdbRepository(
         key: String,
         entry: CacheEntry,
         priority: TvdbPriority,
+        language: UiLanguage,
     ): CacheEntry? {
         val meta = entry.meta ?: return entry
         if (meta.episodes.isNotEmpty()) return entry
-        val episodeKey = "eps:${meta.tvdbId}"
+        val episodeKey = "eps:${meta.tvdbId}:${languageCode(language)}"
         val deferred = synchronized(episodeInFlight) {
             episodeInFlight[episodeKey] ?: scope.async(start = CoroutineStart.LAZY) {
                 try {
-                    val episodes = gate.withPermit { client.episodes(meta.tvdbId) }
+                    val episodes = gate.withPermit {
+                        client.episodes(meta.tvdbId, if (language == UiLanguage.ENGLISH) "eng" else null)
+                    }
                     if (episodes.isEmpty()) {
                         entry
                     } else {
                         val updatedMeta = meta.copy(episodes = episodes)
                         val updated = entry.copy(meta = updatedMeta)
-                        memory[item.id] = updated
-                        writeCache(item.id, updated)
+                        memory[key] = updated
+                        writeCache(key, updated)
                         updated
                     }
                 } catch (error: Exception) {
@@ -211,7 +223,7 @@ class TvdbRepository(
         return deferred.await()
     }
 
-    private suspend fun fetchAndStore(item: MediaItem, key: String): CacheEntry {
+    private suspend fun fetchAndStore(item: MediaItem, key: String, language: UiLanguage): CacheEntry {
         diagnosticsTracker.recordAttempt(item.id)
         // Home/list rows lack the original title and sometimes the movie/series type.
         // Fetch Delfan detail once for matching; Details/Hero already pass detailLoaded=true.
@@ -237,7 +249,7 @@ class TvdbRepository(
             cast = base.cast.ifEmpty { item.cast },
             contentRating = base.contentRating?.takeIf { it.isNotBlank() } ?: item.contentRating,
         )
-        val outcome = runCatching { findMatch(searchItem) }.getOrNull()
+        val outcome = runCatching { findMatch(searchItem, language) }.getOrNull()
         val now = System.currentTimeMillis()
         val delfanPoster = base.delfanPosterUrl?.takeIf { it.startsWith("http") }
             ?: base.posterUrl?.takeIf { it.startsWith("http") }
@@ -257,8 +269,8 @@ class TvdbRepository(
             reason = outcome?.reason,
             query = outcome?.query,
         )
-        memory[item.id] = entry
-        writeCache(item.id, entry)
+        memory[key] = entry
+        writeCache(key, entry)
         val meta = outcome?.meta
         if (meta != null) {
             diagnosticsTracker.recordMatch(item.id, meta)
@@ -278,11 +290,14 @@ class TvdbRepository(
         return entry
     }
 
-    private suspend fun findMatch(item: MediaItem): Outcome? {
+    private suspend fun findMatch(item: MediaItem, language: UiLanguage): Outcome? {
         val directId = item.tvdbId?.trim()?.takeIf { it.isNotBlank() }
         if (directId != null) {
             val direct = client.extended(item.type, directId)
-            if (direct != null) return Outcome(direct, 1.0, "delfan-tvdb-id", directId)
+            if (direct != null) {
+                val localized = localizeOverview(direct, item.type, directId, null, language)
+                return Outcome(localized, 1.0, "delfan-tvdb-id", directId)
+            }
         }
         val queries = buildList {
             item.originalTitle?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
@@ -300,9 +315,30 @@ class TvdbRepository(
                 results = results,
             ) ?: continue
             val meta = client.extended(item.type, match.result.id) ?: continue
-            return Outcome(meta, match.score, match.reason, query)
+            val localized = localizeOverview(meta, item.type, match.result.id, match.result.overview, language)
+            return Outcome(localized, match.score, match.reason, query)
         }
         return null
+    }
+
+    /**
+     * For English UI, replace the overview with the TVDB English translation.
+     * Fallbacks are the TVDB search overview and the extended overview, but only
+     * when they contain no Persian text. Persian UI keeps the TVDB default data.
+     */
+    private suspend fun localizeOverview(
+        meta: TvdbMediaMetadata,
+        type: MediaType,
+        tvdbId: String,
+        searchOverview: String?,
+        language: UiLanguage,
+    ): TvdbMediaMetadata {
+        if (language != UiLanguage.ENGLISH) return meta
+        val english = runCatching { client.translation(type, tvdbId, "eng") }.getOrNull()
+        val overview = listOf(english?.overview, searchOverview, meta.overview)
+            .mapNotNull { it?.trim() }
+            .firstOrNull { it.isNotEmpty() && !OverviewSelection.containsPersian(it) }
+        return meta.copy(overview = overview)
     }
 
     private suspend fun searchCached(query: String, type: MediaType): List<TvdbSearchResult> {
@@ -318,19 +354,23 @@ class TvdbRepository(
         return results
     }
 
-    // Keyed by Delfan media id: list rows, Hero, Details and related cards must
-    // share one cached match even when their lightweight Delfan payloads differ.
-    private fun cacheKey(item: MediaItem): String = item.id
+    // Keyed by Delfan media id and UI language: English and Persian entries
+    // never overwrite each other and each language reuses its own cache.
+    private fun cacheKey(item: MediaItem, language: UiLanguage): String =
+        "${item.id}|${languageCode(language)}"
 
-    private fun cachedEntry(mediaId: String, key: String, now: Long): CacheEntry? {
-        memory[mediaId]?.takeIf { it.key == key && !it.isExpired(now) }?.let { return it }
-        val disk = readCache(mediaId)?.takeIf { it.key == key && !it.isExpired(now) }
-        if (disk != null) memory[mediaId] = disk
+    private fun languageCode(language: UiLanguage): String =
+        if (language == UiLanguage.ENGLISH) "en" else "fa"
+
+    private fun cachedEntry(key: String, now: Long): CacheEntry? {
+        memory[key]?.takeIf { it.key == key && !it.isExpired(now) }?.let { return it }
+        val disk = readCache(key)?.takeIf { it.key == key && !it.isExpired(now) }
+        if (disk != null) memory[key] = disk
         return disk
     }
 
-    private fun readCache(mediaId: String): CacheEntry? = synchronized(CACHE_LOCK) {
-        val raw = prefs.getString(CACHE_PREFIX + mediaId, null) ?: return null
+    private fun readCache(cacheKey: String): CacheEntry? = synchronized(CACHE_LOCK) {
+        val raw = prefs.getString(CACHE_PREFIX + cacheKey, null) ?: return null
         return runCatching {
             val obj = JSONObject(raw)
             val key = obj.optString("key")
@@ -350,9 +390,9 @@ class TvdbRepository(
         }.getOrNull()
     }
 
-    private fun writeCache(mediaId: String, entry: CacheEntry) {
+    private fun writeCache(cacheKey: String, entry: CacheEntry) {
         synchronized(CACHE_LOCK) {
-            prefs.edit().putString(CACHE_PREFIX + mediaId, encodeEntry(entry)).apply()
+            prefs.edit().putString(CACHE_PREFIX + cacheKey, encodeEntry(entry)).apply()
         }
     }
 

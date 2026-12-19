@@ -1,6 +1,6 @@
 package com.delfan.tv.ui.screens
 
-import com.delfan.tv.common.AppLocale
+import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
@@ -176,18 +176,27 @@ private fun DetailContent(
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
 ) {
     val baseItem = payload.item
-    val enriched by produceState<MediaItem>(
-        initialValue = baseItem,
-        key1 = baseItem.id,
-        key2 = mode,
-        key3 = baseItem.originalTitle,
+    val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
+    val enrichment by produceState<Pair<MediaItem, Boolean>>(
+        initialValue = baseItem to baseItem.isSample,
+        baseItem.id,
+        mode,
+        baseItem.originalTitle,
+        uiLanguage,
     ) {
-        value = baseItem
-        value = runCatching {
-            container.tvdb.enrich(baseItem, includeEpisodes = true, priority = TvdbPriority.HIGH)
+        value = baseItem to baseItem.isSample
+        val result = runCatching {
+            container.tvdb.enrich(
+                baseItem,
+                includeEpisodes = true,
+                priority = TvdbPriority.HIGH,
+                language = uiLanguage,
+            )
         }.getOrDefault(baseItem)
+        value = result to true
     }
-    val item = enriched
+    val item = enrichment.first
+    val metadataResolved = enrichment.second
     val favorites by container.settings.favorites.collectAsStateWithLifecycle()
     val likedIds by container.settings.likedIds.collectAsStateWithLifecycle()
     val dislikedIds by container.settings.dislikedIds.collectAsStateWithLifecycle()
@@ -263,11 +272,10 @@ private fun DetailContent(
     val countries = remember(item.countries, item.tvdbCountries) {
         (item.countries + item.tvdbCountries).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     }
-    val overview = if (AppLocale.current == UiLanguage.ENGLISH) {
-        item.tvdbOverview?.takeIf { it.isNotBlank() } ?: item.description
-    } else {
-        item.description
-    }
+    // English UI uses the TVDB English overview and never falls back to Persian text.
+    val overview = OverviewSelection.forLanguage(item, uiLanguage)
+    val overviewLoading = uiLanguage == UiLanguage.ENGLISH &&
+        !metadataResolved && item.tvdbOverview.isNullOrBlank()
     val playEpisodeId = if (item.type == MediaType.SERIES) {
         itemProgress?.episodeId ?: seasons.firstOrNull()?.episodes?.firstOrNull()?.id
     } else {
@@ -374,6 +382,7 @@ private fun DetailContent(
                 DetailsInfo(
                     item = item,
                     overview = overview,
+                    overviewLoading = overviewLoading,
                     genreNames = genreNames,
                     actors = actors,
                     countries = countries,
@@ -394,6 +403,7 @@ private fun DetailContent(
                         episode = episode,
                         progress = episodeProgress[episode.id],
                         thumbnailWidth = thumbnailWidth,
+                        language = uiLanguage,
                         onClick = { onPlay(item.id, episode.id) },
                     )
                 }
@@ -699,6 +709,7 @@ private fun DetailsHero(
 private fun DetailsInfo(
     item: MediaItem,
     overview: String,
+    overviewLoading: Boolean,
     genreNames: List<String>,
     actors: List<String>,
     countries: List<String>,
@@ -720,7 +731,11 @@ private fun DetailsInfo(
                 color = DelfanPalette.TextPrimary,
             )
             Text(
-                text = overview.ifBlank { tr("توضیحی برای این عنوان ثبت نشده است.") },
+                text = when {
+                    overview.isNotBlank() -> overview
+                    overviewLoading -> tr("در حال دریافت داستان…")
+                    else -> tr("توضیحی برای این عنوان ثبت نشده است.")
+                },
                 style = MaterialTheme.typography.bodyLarge,
                 color = DelfanPalette.TextPrimary.copy(alpha = 0.92f),
             )
@@ -833,6 +848,7 @@ private fun EpisodeRow(
     episode: Episode,
     progress: WatchProgress?,
     thumbnailWidth: Dp,
+    language: UiLanguage,
     onClick: () -> Unit,
 ) {
     TvFocusable(
@@ -904,9 +920,14 @@ private fun EpisodeRow(
                         )
                     }
                 }
-                if (episode.description.isNotBlank()) {
+                val episodeOverview = OverviewSelection.episodeDescription(
+                    delfanDescription = episode.description,
+                    tvdbOverview = null,
+                    language = language,
+                )
+                if (episodeOverview.isNotBlank()) {
                     Text(
-                        text = episode.description,
+                        text = episodeOverview,
                         style = MaterialTheme.typography.bodyMedium,
                         color = DelfanPalette.TextSecondary,
                         maxLines = 2,
