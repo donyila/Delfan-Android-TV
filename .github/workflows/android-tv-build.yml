@@ -83,39 +83,78 @@ jobs:
                   raise SystemExit("TVDB login did not return a token")
           PY
 
-      - name: Run unit tests, live TVDB checks, and build debug APK
+      - name: Run unit tests and live TVDB checks
+        id: unit_tests
+        continue-on-error: true
         env:
           TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
           TVDB_PIN: ${{ secrets.TVDB_PIN }}
           TVDB_REQUIRE: '1'
           TVDB_LIVE_TEST: '1'
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Verify APK, TVDB configuration, TV manifest, and prepare v1.3.2 artifact
+      - name: Build debug APK
+        env:
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+          TVDB_PIN: ${{ secrets.TVDB_PIN }}
+          TVDB_REQUIRE: '1'
+        run: ./gradlew --no-daemon clean assembleDebug
+
+      - name: Verify debug APK signature and ZIP integrity, and prepare installable v1.3.2 artifact
         run: |
+          set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
           python3 scripts/verify_tvdb_apk.py "$APK" app/build/generated/source/buildConfig/debug/com/delfan/tv/BuildConfig.java
-          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$APK" | grep -E "package:|leanback-launchable|application-label"
-          mkdir -p release
-          cp "$APK" release/Delfan-Android-TV-v1.3.2.apk
-          (cd release && sha256sum Delfan-Android-TV-v1.3.2.apk | tee Delfan-Android-TV-v1.3.2.apk.sha256)
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile("release/delfan-tv-v1.3.2-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              z.write("release/Delfan-Android-TV-v1.3.2.apk", "Delfan-Android-TV-v1.3.2.apk")
-              z.write("release/Delfan-Android-TV-v1.3.2.apk.sha256", "Delfan-Android-TV-v1.3.2.apk.sha256")
-          PY
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          echo "Using Android build-tools: $BT"
+          "$BT/aapt2" dump badging "$APK" | tee apk-badging.txt
+          grep -q "^package: name='com.delfan.tv' versionCode='15' versionName='1.3.2'" apk-badging.txt
+          grep -q "leanback-launchable-activity" apk-badging.txt
+          VERIFY_LOG="$PWD/apksigner-verify.txt"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$VERIFY_LOG"
+          unzip -t "$APK"
+          cp "$APK" app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.2-debug.apk
+          cd app/build/outputs/apk/debug
+          sha256sum Delfan-Android-TV-v1.3.2-debug.apk | tee Delfan-Android-TV-v1.3.2-debug.apk.sha256
+          APK_SIZE=$(stat -c%s Delfan-Android-TV-v1.3.2-debug.apk)
+          APK_SHA=$(cut -d' ' -f1 Delfan-Android-TV-v1.3.2-debug.apk.sha256)
+          CERT_SHA=$(grep -m1 "Signer #1 certificate SHA-256 digest:" "$VERIFY_LOG" | sed 's/.*digest: //')
+          test -n "$CERT_SHA"
+          cat > BUILD-INFO.txt <<EOF
+          Delfan Android TV Debug APK
+          Version name: 1.3.2
+          Version code: 15
+          Package name: com.delfan.tv
+          Commit SHA: ${{ github.sha }}
+          Branch/ref: ${{ github.ref_name }}
+          APK file: Delfan-Android-TV-v1.3.2-debug.apk
+          APK size (bytes): $APK_SIZE
+          SHA-256: $APK_SHA
+          Signing verification: PASS (apksigner verify --verbose --print-certs)
+          Signer #1 certificate SHA-256 digest: $CERT_SHA
+          TVDB APK verification: PASS (scripts/verify_tvdb_apk.py)
+          ZIP integrity verification: PASS (unzip -t)
+          Leanback launcher: present (aapt2 dump badging)
+          EOF
+          cat BUILD-INFO.txt
 
-      - name: Upload Delfan Android TV v1.3.2 APK
+      - name: Upload installable v1.3.2 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.3.2-apk
+          name: delfan-tv-v1.3.2-debug-installable
           path: |
-            release/Delfan-Android-TV-v1.3.2.apk
-            release/Delfan-Android-TV-v1.3.2.apk.sha256
-            release/delfan-tv-v1.3.2-artifact.zip
+            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.2-debug.apk
+            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.2-debug.apk.sha256
+            app/build/outputs/apk/debug/BUILD-INFO.txt
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Report unit and live TVDB test result
+        if: steps.unit_tests.outcome != 'success'
+        run: |
+          echo "::error::Unit or live TVDB tests failed (outcome: ${{ steps.unit_tests.outcome }}). The Debug APK build and APK verification succeeded and the installable artifact was uploaded. This job fails because of tests, not because of the APK build."
+          exit 1
 
   create-release:
     name: Create v1.3.2 GitHub Release
