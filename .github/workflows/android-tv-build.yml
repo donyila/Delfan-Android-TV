@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       create_release:
-        description: 'Create the v1.3.5 GitHub Release from this run'
+        description: 'Create the v1.3.6 GitHub Release from this run'
         type: boolean
         default: false
 
@@ -100,7 +100,7 @@ jobs:
           TVDB_REQUIRE: '1'
         run: ./gradlew --no-daemon clean assembleDebug
 
-      - name: Verify debug APK signature and ZIP integrity, and prepare installable v1.3.5 artifact
+      - name: Verify debug APK signature and ZIP integrity, and prepare installable v1.3.6 artifact
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
@@ -109,26 +109,26 @@ jobs:
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           echo "Using Android build-tools: $BT"
           "$BT/aapt2" dump badging "$APK" | tee apk-badging.txt
-          grep -q "^package: name='com.delfan.tv' versionCode='18' versionName='1.3.5'" apk-badging.txt
+          grep -q "^package: name='com.delfan.tv' versionCode='19' versionName='1.3.6'" apk-badging.txt
           grep -q "leanback-launchable-activity" apk-badging.txt
           VERIFY_LOG="$PWD/apksigner-verify.txt"
           "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$VERIFY_LOG"
           unzip -t "$APK"
-          cp "$APK" app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.5-debug.apk
+          cp "$APK" app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.6-debug.apk
           cd app/build/outputs/apk/debug
-          sha256sum Delfan-Android-TV-v1.3.5-debug.apk | tee Delfan-Android-TV-v1.3.5-debug.apk.sha256
-          APK_SIZE=$(stat -c%s Delfan-Android-TV-v1.3.5-debug.apk)
-          APK_SHA=$(cut -d' ' -f1 Delfan-Android-TV-v1.3.5-debug.apk.sha256)
+          sha256sum Delfan-Android-TV-v1.3.6-debug.apk | tee Delfan-Android-TV-v1.3.6-debug.apk.sha256
+          APK_SIZE=$(stat -c%s Delfan-Android-TV-v1.3.6-debug.apk)
+          APK_SHA=$(cut -d' ' -f1 Delfan-Android-TV-v1.3.6-debug.apk.sha256)
           CERT_SHA=$(grep -m1 -E "Signer( #[0-9]+)?:? certificate SHA-256 digest:" "$VERIFY_LOG" | sed -E 's/.*SHA-256 digest: *//')
           test -n "$CERT_SHA"
           cat > BUILD-INFO.txt <<EOF
           Delfan Android TV Debug APK
-          Version name: 1.3.4
-          Version code: 17
+          Version name: 1.3.6
+          Version code: 19
           Package name: com.delfan.tv
           Commit SHA: ${{ github.sha }}
           Branch/ref: ${{ github.ref_name }}
-          APK file: Delfan-Android-TV-v1.3.5-debug.apk
+          APK file: Delfan-Android-TV-v1.3.6-debug.apk
           APK size (bytes): $APK_SIZE
           SHA-256: $APK_SHA
           Signing verification: PASS (apksigner verify --verbose --print-certs)
@@ -139,13 +139,13 @@ jobs:
           EOF
           cat BUILD-INFO.txt
 
-      - name: Upload installable v1.3.5 debug APK
+      - name: Upload installable v1.3.6 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: delfan-tv-v1.3.5-debug-installable
+          name: delfan-tv-v1.3.6-debug-installable
           path: |
-            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.5-debug.apk
-            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.5-debug.apk.sha256
+            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.6-debug.apk
+            app/build/outputs/apk/debug/Delfan-Android-TV-v1.3.6-debug.apk.sha256
             app/build/outputs/apk/debug/BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
@@ -157,14 +157,14 @@ jobs:
           exit 1
 
   create-release:
-    name: Create v1.3.5 GitHub Release
+    name: Create v1.3.6 GitHub Release
     needs: build-release
     if: github.event_name == 'workflow_dispatch' && inputs.create_release == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download v1.3.5 release artifact
+      - name: Download v1.3.6 release artifact
         uses: actions/download-artifact@v4
         with:
           name: delfan-tv-release-apk
@@ -173,13 +173,13 @@ jobs:
       - name: Prepare release files
         run: |
           mkdir -p release_final
-          cp release/delfan-tv-release.apk release_final/Delfan-Android-TV-v1.3.5.apk
-          (cd release_final && sha256sum Delfan-Android-TV-v1.3.5.apk | tee Delfan-Android-TV-v1.3.5.apk.sha256)
+          cp release/delfan-tv-release.apk release_final/Delfan-Android-TV-v1.3.6.apk
+          (cd release_final && sha256sum Delfan-Android-TV-v1.3.6.apk | tee Delfan-Android-TV-v1.3.6.apk.sha256)
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("release_final/delfan-tv-v1.3.5-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              z.write("release_final/Delfan-Android-TV-v1.3.5.apk", "Delfan-Android-TV-v1.3.5.apk")
-              z.write("release_final/Delfan-Android-TV-v1.3.5.apk.sha256", "Delfan-Android-TV-v1.3.5.apk.sha256")
+          with zipfile.ZipFile("release_final/delfan-tv-v1.3.6-artifact.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("release_final/Delfan-Android-TV-v1.3.6.apk", "Delfan-Android-TV-v1.3.6.apk")
+              z.write("release_final/Delfan-Android-TV-v1.3.6.apk.sha256", "Delfan-Android-TV-v1.3.6.apk.sha256")
           PY
           mv release_final/* release/
           ls -la release
@@ -194,14 +194,14 @@ jobs:
           else
             SIGNING_NOTE="The Release APK is **unsigned**: no official release signing secrets were configured."
           fi
-          gh release create v1.3.5 \
+          gh release create v1.3.6 \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Delfan Android TV v1.3.5" \
-            --notes "Delfan Android TV v1.3.5: icon-only centered player controls, exact two-stage player Back, popup focus management, green favorite heart with no red feedback, stable Details header scrolling, and consistent bottom page spacing. $SIGNING_NOTE" \
-            release/Delfan-Android-TV-v1.3.5.apk \
-            release/Delfan-Android-TV-v1.3.5.apk.sha256 \
-            release/delfan-tv-v1.3.5-artifact.zip
+            --title "Delfan Android TV v1.3.6" \
+            --notes "Delfan Android TV v1.3.6: icon-only centered player controls, exact two-stage player Back, popup focus management, green favorite heart with no red feedback, stable Details header scrolling, and consistent bottom page spacing. $SIGNING_NOTE" \
+            release/Delfan-Android-TV-v1.3.6.apk \
+            release/Delfan-Android-TV-v1.3.6.apk.sha256 \
+            release/delfan-tv-v1.3.6-artifact.zip
 
   build-release:
     name: Build release APK (unsigned unless secrets are set)
@@ -263,7 +263,7 @@ jobs:
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
           echo "Using Android build-tools: $BT"
           "$BT/aapt2" dump badging "$APK" | tee release-badging.txt
-          grep -q "^package: name='com.delfan.tv' versionCode='18' versionName='1.3.5'" release-badging.txt
+          grep -q "^package: name='com.delfan.tv' versionCode='19' versionName='1.3.6'" release-badging.txt
           grep -q "leanback-launchable-activity" release-badging.txt
           unzip -t "$APK"
 

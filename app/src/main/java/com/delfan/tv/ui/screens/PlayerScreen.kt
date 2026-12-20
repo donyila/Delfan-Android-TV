@@ -99,6 +99,7 @@ import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal enum class TrackPanel { NONE, SUBTITLES, AUDIO }
@@ -130,6 +131,7 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
+    val trailerRequested = !trailerUrl.isNullOrBlank()
     val trailer = trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
     val mediaState = loadState("player-media-$mediaId-$mode", mode, 0) {
         container.catalogFor(mode).item(mediaId)
@@ -173,8 +175,12 @@ fun PlayerScreen(
     val subtitleScale by container.settings.subtitleScale.collectAsStateWithLifecycle()
     val qualities = if (trailer != null) emptyList() else episode?.streams ?: media?.streams ?: emptyList()
 
-    LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode, trailer) {
-        sourceResult = if (trailer != null) {
+    LaunchedEffect(mediaId, currentEpisodeId, selectedQualityId, mode, trailer, trailerRequested) {
+        sourceResult = if (trailerRequested && trailer == null) {
+            Result.failure(
+                IllegalArgumentException(tr("این تیزر قابل پخش نیست."))
+            )
+        } else if (trailer != null) {
             Result.success(StreamSource.Remote(url = trailer, label = tr("تیزر")))
         } else {
             container.streamsFor(mode).resolve(mediaId, currentEpisodeId, selectedQualityId)
@@ -281,6 +287,7 @@ fun PlayerScreen(
     // Prepare the media source once resolution finishes. The intermediate
     // play.php URL is handed to Media3 so it can follow the server redirect.
     LaunchedEffect(source, sourceResult) {
+        playbackRetryCount = 0
         val result = sourceResult ?: return@LaunchedEffect
         if (result.isFailure) {
             playbackError = result.exceptionOrNull()?.message?.let { tr(it) } ?: tr("پخش این عنوان در دسترس نیست.")
@@ -365,6 +372,7 @@ fun PlayerScreen(
                     val attempt = playbackRetryCount
                     retryScope.launch {
                         kotlinx.coroutines.delay(1_000L * attempt)
+                        if (!retryScope.isActive) return@launch
                         runCatching { player.prepare() }
                     }
                 } else {

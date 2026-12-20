@@ -229,6 +229,7 @@ private fun DetailContent(
     var selectedSeason by rememberSaveable(item.id) { mutableStateOf(1) }
     var remoteFavoriteOverride by remember(item.id, baseItem.isFavorite) { mutableStateOf<Boolean?>(null) }
     var qualityDialogEpisodeId by remember(item.id) { mutableStateOf<String?>(null) }
+    var qualityDialogOpen by remember(item.id) { mutableStateOf(false) }
 
     fun streamsForEpisode(episodeId: String?): List<StreamOption> =
         if (item.type == MediaType.MOVIE) item.streams
@@ -237,7 +238,10 @@ private fun DetailContent(
     fun requestPlay(episodeId: String?) {
         val streams = streamsForEpisode(episodeId)
         if (streams.isNotEmpty()) {
+            // Keep the open flag separate from episodeId: movie playback uses a
+            // null episodeId, so null cannot mean "dialog closed".
             qualityDialogEpisodeId = episodeId
+            qualityDialogOpen = true
         } else {
             onPlay(item.id, episodeId, null)
         }
@@ -345,7 +349,7 @@ private fun DetailContent(
     }
 
     val listState = rememberLazyListState()
-    BackHandler(enabled = qualityDialogEpisodeId != null) { qualityDialogEpisodeId = null }
+    BackHandler(enabled = qualityDialogOpen) { qualityDialogOpen = false }
     // Header controls are all visible when the header is at scroll 0. Default
     // focus bring-into-view may scroll a returned-to header button to the top
     // edge; snap immediately to the complete header, without an animation that
@@ -497,13 +501,13 @@ private fun DetailContent(
                 }
             }
         }
-        if (qualityDialogEpisodeId != null) {
+        if (qualityDialogOpen) {
             DetailsQualityDialog(
                 qualities = streamsForEpisode(qualityDialogEpisodeId),
-                onDismiss = { qualityDialogEpisodeId = null },
+                onDismiss = { qualityDialogOpen = false },
                 onSelect = { stream ->
                     val episodeId = qualityDialogEpisodeId
-                    qualityDialogEpisodeId = null
+                    qualityDialogOpen = false
                     onPlay(item.id, episodeId, stream.id)
                 },
             )

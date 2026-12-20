@@ -270,4 +270,23 @@ class DetailsScreenUiTest {
         assertTrue(rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Resume").fetchSemanticsNodes().isEmpty())
     }
+
+    @Test
+    fun unwatchedMoviePlayInvokesCallback() {
+        var playedId: String? = null
+        var playedEpisode: String? = null
+        var playedQuality: String? = null
+        render("m1") { id, ep, q ->
+            playedId = id
+            playedEpisode = ep
+            playedQuality = q
+        }
+        assertTrue(rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty())
+        rule.onNode(hasText("Play") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertEquals("m1", playedId)
+        assertEquals(null, playedEpisode)
+        assertEquals(null, playedQuality)
+    }
+
 }
