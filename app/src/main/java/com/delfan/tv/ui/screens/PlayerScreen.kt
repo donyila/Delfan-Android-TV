@@ -71,6 +71,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -122,6 +126,7 @@ fun PlayerScreen(
     container: AppContainer,
     onBack: () -> Unit,
     trailerUrl: String? = null,
+    qualityId: String? = null,
 ) {
     val context = LocalContext.current
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
@@ -140,7 +145,7 @@ fun PlayerScreen(
     }
     val episodes = remember(media) { media?.seasons?.flatMap { it.episodes }.orEmpty() }
     val currentEpisodeIndex = episodes.indexOfFirst { it.id == currentEpisodeId }
-    var selectedQualityId by remember(currentEpisodeId) { mutableStateOf<String?>(null) }
+    var selectedQualityId by remember(currentEpisodeId, qualityId) { mutableStateOf(qualityId) }
     // Restore the saved position for this exact movie/episode identity.
     var pendingSeekMs by remember(mediaId, currentEpisodeId) {
         mutableStateOf(
@@ -176,11 +181,28 @@ fun PlayerScreen(
         }
     }
 
+    val dataSourceFactory = remember(context) {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setAllowCrossProtocolRedirects(true)
+        DefaultDataSource.Factory(context, httpFactory)
+    }
+    val loadControl = remember {
+        DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 2_500, 5_000)
+            .build()
+    }
     val player = remember(trailer) {
-        ExoPlayer.Builder(context).build().apply {
-            repeatMode = Player.REPEAT_MODE_OFF
-            playWhenReady = true
-        }
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(loadControl)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+            .apply {
+                repeatMode = Player.REPEAT_MODE_OFF
+                playWhenReady = true
+            }
     }
     val playerView = remember {
         PlayerView(context).apply {
@@ -210,6 +232,8 @@ fun PlayerScreen(
     var durationMs by remember { mutableStateOf(0L) }
     var tracks by remember { mutableStateOf<Tracks?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
+    var playbackRetryCount by remember { mutableStateOf(0) }
+    val retryScope = rememberCoroutineScope()
     var ended by remember { mutableStateOf(false) }
     val activity = remember(context) { context.findActivity() }
 
@@ -307,6 +331,7 @@ fun PlayerScreen(
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) playbackRetryCount = 0
                 ended = state == Player.STATE_ENDED
                 if (state == Player.STATE_ENDED && latestTrailer == null) {
                     latestMedia?.let { container.settings.removeProgress(it.id, latestEpisodeId) }
@@ -335,7 +360,16 @@ fun PlayerScreen(
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Log.e("DelfanPlayer", "Playback error: ${error.errorCodeName}", error)
-                playbackError = trf("پخش ناموفق بود: {0}", error.errorCodeName)
+                if (playbackRetryCount < 3) {
+                    playbackRetryCount++
+                    val attempt = playbackRetryCount
+                    retryScope.launch {
+                        kotlinx.coroutines.delay(1_000L * attempt)
+                        runCatching { player.prepare() }
+                    }
+                } else {
+                    playbackError = trf("پخش ناموفق بود: {0}", error.errorCodeName)
+                }
             }
         }
         player.addListener(listener)

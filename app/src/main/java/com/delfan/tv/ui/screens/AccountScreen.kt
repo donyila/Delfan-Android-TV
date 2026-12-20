@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 fun AccountScreen(
     container: AppContainer,
     onLogin: () -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit,
     onOpenItem: (MediaItem) -> Unit,
 ) {
     val settings = container.settings

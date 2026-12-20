@@ -275,7 +275,7 @@ class PageBottomSpacingUiTest {
             LastViewedScreen(
                 container = app.container,
                 onOpenItem = {},
-                onPlay = { _, _ -> },
+                onPlay = { _, _, _ -> },
             )
         }
         settle(500)
@@ -320,7 +320,7 @@ class PageBottomSpacingUiTest {
                 2 -> AccountScreen(
                     container = app.container,
                     onLogin = {},
-                    onPlay = { _, _ -> },
+                    onPlay = { _, _, _ -> },
                     onOpenItem = {},
                 )
                 else -> SupportScreen(container = app.container)
@@ -352,7 +352,7 @@ class PageBottomSpacingUiTest {
                 mediaId = "m1",
                 container = app.container,
                 onBack = {},
-                onPlay = { _, _ -> },
+                onPlay = { _, _, _ -> },
                 onOpenItem = {},
             )
         }

@@ -111,7 +111,7 @@ fun HomeScreen(
     onOpenCollection: (Collection) -> Unit,
     onOpenMovies: () -> Unit = {},
     onOpenSeries: () -> Unit = {},
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit,
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
@@ -168,7 +168,7 @@ internal fun HomeContentPane(
     onOpenItem: (MediaItem) -> Unit = {},
     onOpenMovies: () -> Unit = {},
     onOpenSeries: () -> Unit = {},
-    onPlay: (mediaId: String, episodeId: String?) -> Unit = { _, _ -> },
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit = { _, _, _ -> },
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
 ) {
     val baseHeroes = remember(home) { home.hero.take(3) }
@@ -301,7 +301,7 @@ internal fun HomeContentPane(
                                 ContinueWatchingCard(
                                     progress = p,
                                     item = itemsById[p.mediaId],
-                                    onClick = { onPlay(p.mediaId, p.episodeId) },
+                                    onClick = { onPlay(p.mediaId, p.episodeId, null) },
                                     widthDp = continueWidth,
                                     focusRequester = requester,
                                     onFocus = { onFocusKeyChange(key) },
@@ -356,7 +356,7 @@ private fun HeroCarousel(
     onHeroFocused: () -> Unit,
     onPlayFocused: () -> Unit,
     onOpenItem: (MediaItem) -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit,
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
     focusRequests: MutableMap<String, FocusRequester>,
     heroFocus: FocusRequester,
@@ -390,7 +390,7 @@ private fun HeroCarousel(
                     } else {
                         itemProgress?.episodeId
                     }
-                    onPlay(item.id, episodeId)
+                    onPlay(item.id, episodeId, null)
                 },
                 onDetails = { onOpenItem(item) },
                 onPlayTrailer = { url -> onPlayTrailer(item.id, url) },

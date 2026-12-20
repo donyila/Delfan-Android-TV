@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import com.delfan.tv.common.formatPlaybackProgress
 import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Episode
+import com.delfan.tv.domain.model.StreamOption
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
@@ -142,7 +144,7 @@ fun DetailsScreen(
     mediaId: String,
     container: AppContainer,
     onBack: () -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit = { _, _, _ -> },
     onOpenItem: (MediaItem) -> Unit,
     onOpenCast: (String, String) -> Unit = { _, _ -> },
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit = { _, _ -> },
@@ -189,7 +191,7 @@ private fun DetailContent(
     container: AppContainer,
     mode: DataMode,
     onBack: () -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit = { _, _, _ -> },
     onOpenItem: (MediaItem) -> Unit,
     onOpenCast: (String, String) -> Unit = { _, _ -> },
     onPlayTrailer: (mediaId: String, trailerUrl: String) -> Unit,
@@ -226,6 +228,20 @@ private fun DetailContent(
     val playFocus = remember { FocusRequester() }
     var selectedSeason by rememberSaveable(item.id) { mutableStateOf(1) }
     var remoteFavoriteOverride by remember(item.id, baseItem.isFavorite) { mutableStateOf<Boolean?>(null) }
+    var qualityDialogEpisodeId by remember(item.id) { mutableStateOf<String?>(null) }
+
+    fun streamsForEpisode(episodeId: String?): List<StreamOption> =
+        if (item.type == MediaType.MOVIE) item.streams
+        else item.seasons.flatMap { it.episodes }.firstOrNull { it.id == episodeId }?.streams.orEmpty()
+
+    fun requestPlay(episodeId: String?) {
+        val streams = streamsForEpisode(episodeId)
+        if (streams.isNotEmpty()) {
+            qualityDialogEpisodeId = episodeId
+        } else {
+            onPlay(item.id, episodeId, null)
+        }
+    }
 
     val itemProgress = remember(progressList, item.id, item.type) {
         PlaybackProgress.latestResumable(
@@ -329,6 +345,7 @@ private fun DetailContent(
     }
 
     val listState = rememberLazyListState()
+    BackHandler(enabled = qualityDialogEpisodeId != null) { qualityDialogEpisodeId = null }
     // Header controls are all visible when the header is at scroll 0. Default
     // focus bring-into-view may scroll a returned-to header button to the top
     // edge; snap immediately to the complete header, without an animation that
@@ -372,7 +389,7 @@ private fun DetailContent(
                     isDisliked = isDisliked,
                     trailerUrl = trailerUrl,
                     onBack = onBack,
-                    onPlay = { onPlay(item.id, playEpisodeId) },
+                    onPlay = { requestPlay(playEpisodeId) },
                     onHeroFocused = showHeroCompletely,
                     onToggleFavorite = {
                         if (usingRemoteFavorites) {
@@ -426,7 +443,7 @@ private fun DetailContent(
                         progress = episodeProgress[episode.id],
                         thumbnailWidth = thumbnailWidth,
                         language = uiLanguage,
-                        onClick = { onPlay(item.id, episode.id) },
+                        onClick = { requestPlay(episode.id) },
                     )
                 }
             }
@@ -479,6 +496,84 @@ private fun DetailContent(
                     )
                 }
             }
+        }
+        if (qualityDialogEpisodeId != null) {
+            DetailsQualityDialog(
+                qualities = streamsForEpisode(qualityDialogEpisodeId),
+                onDismiss = { qualityDialogEpisodeId = null },
+                onSelect = { stream ->
+                    val episodeId = qualityDialogEpisodeId
+                    qualityDialogEpisodeId = null
+                    onPlay(item.id, episodeId, stream.id)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsQualityDialog(
+    qualities: List<StreamOption>,
+    onDismiss: () -> Unit,
+    onSelect: (StreamOption) -> Unit,
+) {
+    val firstSelectableIndex = qualities.indexOfFirst { it.playAllowed }
+    val firstOptionFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(qualities, firstSelectableIndex) {
+        val target = if (firstSelectableIndex >= 0) firstOptionFocus else closeFocus
+        repeat(6) {
+            withFrameNanos { }
+            if (runCatching { target.requestFocus() }.isSuccess) return@LaunchedEffect
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.78f))
+            .padding(horizontal = 48.dp, vertical = 36.dp)
+            .testTag("details-quality-dialog"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF131C2B), RoundedCornerShape(16.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = tr("انتخاب کیفیت"),
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+            )
+            if (qualities.isEmpty()) {
+                Text(
+                    text = tr("کیفیتی برای این عنوان گزارش نشده است."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFA9B6C9),
+                )
+            } else {
+                qualities.forEachIndexed { index, stream ->
+                    TvButton(
+                        text = (if (stream.playAllowed && stream.id == qualities.firstOrNull { it.playAllowed }?.id) "✓ " else "") + stream.name +
+                            (stream.videoSize?.let { " — $it" } ?: ""),
+                        onClick = { if (stream.playAllowed) onSelect(stream) },
+                        style = TvButtonStyle.Secondary,
+                        enabled = stream.playAllowed,
+                        modifier = Modifier.testTag("details-quality-option-$index"),
+                        focusRequester = if (index == firstSelectableIndex) firstOptionFocus else null,
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            TvButton(
+                text = tr("بستن"),
+                onClick = onDismiss,
+                style = TvButtonStyle.Ghost,
+                modifier = Modifier.testTag("details-quality-close"),
+                focusRequester = closeFocus,
+            )
         }
     }
 }

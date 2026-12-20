@@ -85,7 +85,7 @@ class DetailsFeedbackAndHeaderUiTest {
         mediaId: String = "m1",
         direction: LayoutDirection = LayoutDirection.Ltr,
         onOpenCast: (String, String) -> Unit = { _, _ -> },
-        onPlay: (String, String?) -> Unit = { _, _ -> },
+        onPlay: (String, String?, String?) -> Unit = { _, _, _ -> },
     ) {
         rule.setContent {
             DelfanTheme {
@@ -164,7 +164,7 @@ class DetailsFeedbackAndHeaderUiTest {
                             mediaId = "m1",
                             container = app.container,
                             onBack = {},
-                            onPlay = { _, _ -> },
+                            onPlay = { _, _, _ -> },
                             onOpenItem = {},
                         )
                     } else {

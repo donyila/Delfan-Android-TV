@@ -39,7 +39,7 @@ import com.delfan.tv.ui.theme.DelfanPalette
 fun LastViewedScreen(
     container: AppContainer,
     onOpenItem: (MediaItem) -> Unit,
-    onPlay: (mediaId: String, episodeId: String?) -> Unit,
+    onPlay: (mediaId: String, episodeId: String?, qualityId: String?) -> Unit,
 ) {
     val settings = container.settings
     val mode by settings.dataMode.collectAsStateWithLifecycle()

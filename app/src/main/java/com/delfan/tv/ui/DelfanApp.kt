@@ -234,7 +234,7 @@ fun DelfanApp() {
                                 onOpenCollection = { navController.navigate(Routes.collection(it.id)) },
                                 onOpenMovies = { navController.navigateTopLevel(Routes.MOVIES) },
                                 onOpenSeries = { navController.navigateTopLevel(Routes.SERIES) },
-                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                                onPlay = { mediaId, episodeId, qualityId -> navController.navigate(Routes.player(mediaId, episodeId, qualityId = qualityId)) },
                                 onPlayTrailer = { mediaId, trailerUrl ->
                                     navController.navigate(Routes.player(mediaId, null, trailerUrl))
                                 },
@@ -295,7 +295,7 @@ fun DelfanApp() {
                             LastViewedScreen(
                                 container = container,
                                 onOpenItem = { navController.navigate(Routes.details(it.id)) },
-                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                                onPlay = { mediaId, episodeId, qualityId -> navController.navigate(Routes.player(mediaId, episodeId, qualityId = qualityId)) },
                             )
                         }
                     }
@@ -348,7 +348,7 @@ fun DelfanApp() {
                             mediaId = id,
                             container = container,
                             onBack = { navController.popBackStack() },
-                            onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                            onPlay = { mediaId, episodeId, qualityId -> navController.navigate(Routes.player(mediaId, episodeId, qualityId = qualityId)) },
                             onOpenItem = { navController.navigate(Routes.details(it.id)) },
                             onOpenCast = { castId, castName -> navController.navigate(Routes.cast(castId, castName)) },
                             onPlayTrailer = { mediaId, trailerUrl ->
@@ -370,17 +370,24 @@ fun DelfanApp() {
                                 nullable = true
                                 defaultValue = null
                             },
+                            navArgument("qualityId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
                         ),
                     ) { entry ->
                         val id = entry.arguments?.getString("id").orEmpty()
                         val episodeId = entry.arguments?.getString("episodeId")
                         val trailerUrl = entry.arguments?.getString("trailerUrl")
+                        val qualityId = entry.arguments?.getString("qualityId")
                         PlayerScreen(
                             mediaId = id,
                             episodeId = episodeId,
                             container = container,
                             onBack = { navController.popBackStack() },
                             trailerUrl = trailerUrl,
+                            qualityId = qualityId,
                         )
                     }
                     composable(Routes.FAVORITES) {
@@ -396,7 +403,7 @@ fun DelfanApp() {
                             AccountScreen(
                                 container = container,
                                 onLogin = { navController.navigate(Routes.LOGIN) },
-                                onPlay = { mediaId, episodeId -> navController.navigate(Routes.player(mediaId, episodeId)) },
+                                onPlay = { mediaId, episodeId, qualityId -> navController.navigate(Routes.player(mediaId, episodeId, qualityId = qualityId)) },
                                 onOpenItem = { navController.navigate(Routes.details(it.id)) },
                             )
                         }

@@ -56,7 +56,7 @@ class DetailsScreenUiTest {
         app.container.settings.clearProgress()
     }
 
-    private fun render(mediaId: String, onPlay: (String, String?) -> Unit = { _, _ -> }) {
+    private fun render(mediaId: String, onPlay: (String, String?, String?) -> Unit = { _, _, _ -> }) {
         rule.setContent {
             DelfanTheme {
                 CompositionLocalProvider(
@@ -145,7 +145,7 @@ class DetailsScreenUiTest {
         )
         var playedId: String? = null
         var playedEpisode: String? = null
-        render("m1") { id, ep ->
+        render("m1") { id, ep, _ ->
             playedId = id
             playedEpisode = ep
         }
@@ -183,7 +183,7 @@ class DetailsScreenUiTest {
         )
         var playedId: String? = null
         var playedEpisode: String? = null
-        render("s1") { id, ep ->
+        render("s1") { id, ep, _ ->
             playedId = id
             playedEpisode = ep
         }
