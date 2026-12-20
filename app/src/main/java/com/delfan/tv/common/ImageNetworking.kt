@@ -138,8 +138,7 @@ class ImageDiagnosticsInterceptor : Interceptor {
                 )
                 return response
             } catch (error: IOException) {
-                val cancelled = chain.call().isCanceled() ||
-                    error.message?.contains("Canceled", ignoreCase = true) == true
+                val cancelled = chain.call().isCanceled() || ImageDiagnostics.isCancellation(error)
                 val stage = if (cancelled) ImageStage.CANCEL else ImageDiagnostics.classify(error)
                 val retryable = stage != ImageStage.TLS &&
                     stage != ImageStage.CANCEL &&

@@ -299,7 +299,7 @@ class ImageCompatibilityTest {
         assertTrue("Expected canceled request failure", result.isFailure)
         assertTrue("Expected IOException, got ${result.exceptionOrNull()}", result.exceptionOrNull() is IOException)
         val diagnostic = ImageDiagnostics.last(ImageCategory.CAST)
-        assertEquals(ImageStage.CANCEL, diagnostic?.stage)
+        assertEquals("diagnostics=${ImageDiagnostics.lastByCategory.value}", ImageStage.CANCEL, diagnostic?.stage)
         assertEquals(0, diagnostic?.retryCount)
     }
 

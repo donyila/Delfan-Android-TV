@@ -115,8 +115,22 @@ object ImageDiagnostics {
         return value.ifBlank { null }
     }
 
+    /** True for coroutine or OkHttp cancellation, including wrapped causes. */
+    fun isCancellation(error: Throwable): Boolean {
+        var cause: Throwable? = error
+        val seen = HashSet<Throwable>()
+        while (cause != null && seen.add(cause)) {
+            if (cause is kotlinx.coroutines.CancellationException) return true
+            val message = cause.message?.lowercase().orEmpty()
+            if (message.contains("canceled") || message.contains("cancelled")) return true
+            cause = cause.cause
+        }
+        return false
+    }
+
     /** Classifies a network exception by walking its cause chain. */
     fun classify(error: Throwable): ImageStage {
+        if (isCancellation(error)) return ImageStage.CANCEL
         var cause: Throwable? = error
         val seen = HashSet<Throwable>()
         while (cause != null && seen.add(cause)) {

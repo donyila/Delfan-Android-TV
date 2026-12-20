@@ -58,10 +58,27 @@ class TvdbDelfanRealChainLiveTest {
         )
         val delfan = DelfanLiveSession(http)
         val home = delfan.home()
-        val movies = home.rows
+        val movies = ArrayList<MediaItem>()
+        movies += home.rows
             .filter { it.id == "new-movies" || it.id == "all" }
             .flatMap { it.items }
-            .distinctBy { it.id }
+        for (page in 1..2) {
+            val payload = delfan.call(
+                "vp1.php",
+                "movie_list",
+                mapOf(
+                    "c" to "2",
+                    "select_dub" to "",
+                    "unselected_genres" to "",
+                    "unselected_countryes" to "",
+                    "is_movie" to "movie",
+                ),
+                page = page,
+            )
+            val list = payload.optJSONArray("all") ?: JSONArray()
+            movies += DtoParser.mediaList(list, MediaType.MOVIE)
+        }
+        val uniqueMovies = movies.distinctBy { it.id }
         val series = ArrayList<MediaItem>()
         for (page in 1..2) {
             val payload = delfan.call(
@@ -82,7 +99,7 @@ class TvdbDelfanRealChainLiveTest {
         assertTrue("Delfan home did not return movies", movies.isNotEmpty())
         assertTrue("Delfan catalogue did not return series", series.isNotEmpty())
 
-        val movieRows = resolveSamples(delfan, client, http, movies, need = 4)
+        val movieRows = resolveSamples(delfan, client, http, uniqueMovies, need = 4)
         val seriesRows = resolveSamples(delfan, client, http, series.distinctBy { it.id }, need = 5)
         val rows = movieRows + seriesRows
         println("TVDB_CHAIN_TABLE|title|type|tvdbId|posterUrl|backdropUrl|logoUrl|http|episodesWithTvdbImage")

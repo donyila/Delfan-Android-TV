@@ -422,6 +422,7 @@ class TvdbImageEventListener(
         val sameHost = previous?.host == host
         val http = error as? HttpException
         val stage = when {
+            ImageDiagnostics.isCancellation(error) -> ImageStage.CANCEL
             http != null -> ImageStage.HTTP
             previousStage == Stage.DECODING -> ImageStage.DECODE
             else -> ImageDiagnostics.classify(error).let {
