@@ -60,6 +60,13 @@ class PlayerControlsTest {
     }
 
     @Test
+    fun hiddenEnterShowsAndToggles() {
+        val action = PlayerControls.handleKey(PlayerControls.Key.ENTER, false)
+        assertTrue(action is PlayerControls.Action.TogglePlay)
+        assertTrue((action as PlayerControls.Action.TogglePlay).showControls)
+    }
+
+    @Test
     fun hiddenOtherShowsControls() {
         val action = PlayerControls.handleKey(PlayerControls.Key.UP, false)
         assertEquals(PlayerControls.Action.ShowControls, action)
@@ -69,5 +76,55 @@ class PlayerControlsTest {
     fun visibleMediaPlayPauseToggles() {
         val action = PlayerControls.handleKey(PlayerControls.Key.MEDIA_PLAY_PAUSE, true)
         assertTrue(action is PlayerControls.Action.TogglePlay)
+    }
+
+    @Test
+    fun visibleOkPassesThroughToFocusedControl() {
+        assertEquals(PlayerControls.Action.PassThrough, PlayerControls.handleKey(PlayerControls.Key.CENTER, true))
+        assertEquals(PlayerControls.Action.PassThrough, PlayerControls.handleKey(PlayerControls.Key.ENTER, true))
+    }
+
+    @Test
+    fun popupConsumesOkByPassingThroughOnlyToFocusedOption() {
+        assertEquals(
+            PlayerControls.Action.PassThrough,
+            PlayerControls.handleKey(PlayerControls.Key.CENTER, true, popupOpen = true),
+        )
+        assertEquals(
+            PlayerControls.Action.PassThrough,
+            PlayerControls.handleKey(PlayerControls.Key.ENTER, true, popupOpen = true),
+        )
+        assertEquals(
+            PlayerControls.Action.PassThrough,
+            PlayerControls.handleKey(PlayerControls.Key.MEDIA_PLAY_PAUSE, true, popupOpen = true),
+        )
+    }
+
+    @Test
+    fun backHiddenRevealsControls() {
+        assertEquals(
+            PlayerControls.BackAction.REVEAL_CONTROLS,
+            PlayerControls.handleBack(controlsVisible = false, popupOpen = false),
+        )
+    }
+
+    @Test
+    fun backVisibleExitsImmediately() {
+        assertEquals(
+            PlayerControls.BackAction.EXIT_PLAYER,
+            PlayerControls.handleBack(controlsVisible = true, popupOpen = false),
+        )
+    }
+
+    @Test
+    fun backWithPopupClosesOnlyThePopup() {
+        assertEquals(
+            PlayerControls.BackAction.CLOSE_POPUP,
+            PlayerControls.handleBack(controlsVisible = true, popupOpen = true),
+        )
+        assertEquals(
+            PlayerControls.BackAction.CLOSE_POPUP,
+            PlayerControls.handleBack(controlsVisible = false, popupOpen = true),
+        )
     }
 }

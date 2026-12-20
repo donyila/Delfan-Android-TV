@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -72,8 +73,10 @@ fun GenresScreen(
             columns = GridCells.Adaptive(minSize = 170.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+                .background(DelfanPalette.Background)
+                .testTag("genres-grid")
+                .padding(bottom = ScreenBottomSpacing),
+            contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -87,7 +90,7 @@ fun GenresScreen(
                 TvFocusable(
                     onClick = { onOpenGenre(genre) },
                     focusRequester = if (index == 0) firstGenreFocus else null,
-                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(4.dp).testTag("genre-item-${genre.id}"),
                     shape = RoundedCornerShape(14.dp),
                     focusedScale = 1.06f,
                     background = DelfanPalette.Surface,

@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -110,8 +111,10 @@ fun AccountScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
+            .padding(bottom = ScreenBottomSpacing)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 20.dp)
+            .testTag("account-screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ScreenHeading(title = tr("حساب کاربری"), subtitle = tr("وضعیت حساب و اشتراک"))
@@ -122,7 +125,8 @@ fun AccountScreen(
                 .clip(RoundedCornerShape(14.dp))
                 .background(DelfanPalette.Surface)
                 .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
-                .padding(18.dp),
+                .padding(18.dp)
+                .testTag("account-card"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (mode == DataMode.SAMPLE) {
@@ -222,7 +226,6 @@ fun AccountScreen(
                 text = tr(it),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.Accent,
-                modifier = Modifier.padding(bottom = 16.dp),
             )
         }
     }

@@ -109,7 +109,8 @@ fun SearchScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = ScreenBottomSpacing)
+            .testTag("search-screen"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(

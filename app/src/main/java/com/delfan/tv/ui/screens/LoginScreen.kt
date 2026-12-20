@@ -87,7 +87,7 @@ fun LoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
-            .padding(horizontal = 36.dp, vertical = 22.dp),
+            .padding(start = 36.dp, end = 36.dp, top = 22.dp, bottom = ScreenBottomSpacing),
         horizontalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Column(

@@ -38,6 +38,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -312,8 +313,10 @@ private fun CatalogContent(
         columns = GridCells.Adaptive(minSize = 88.dp),
         modifier = Modifier
             .fillMaxSize()
-            .background(DelfanPalette.Background),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            .background(DelfanPalette.Background)
+            .testTag("catalog-grid")
+            .padding(bottom = ScreenBottomSpacing),
+        contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -351,6 +354,7 @@ private fun CatalogContent(
             PosterCard(
                 item = item,
                 onClick = { onOpenItem(item) },
+                modifier = Modifier.testTag("catalog-item-${item.id}"),
                 width = null,
                 focusRequester = if (index == 0) firstItemFocus else null,
             )

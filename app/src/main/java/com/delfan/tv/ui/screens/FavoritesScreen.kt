@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -98,7 +99,7 @@ fun FavoritesScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 20.dp),
     ) {
         ScreenHeading(
             title = tr("علاقه‌مندی‌ها"),
@@ -126,19 +127,19 @@ fun FavoritesScreen(
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
-                modifier = Modifier.padding(vertical = 12.dp),
+                modifier = Modifier.padding(top = 12.dp, bottom = ScreenBottomSpacing),
             )
         } else if (favoriteItems.isNotEmpty()) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 88.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().testTag("favorites-grid").padding(bottom = ScreenBottomSpacing),
+                contentPadding = PaddingValues(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 itemsIndexed(favoriteItems, key = { _, item -> item.id }) { index, item ->
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("favorite-item-${item.id}"),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         PosterCard(
@@ -173,7 +174,7 @@ fun FavoritesScreen(
                     settings.clearFavorites()
                 },
                 style = TvButtonStyle.Ghost,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 12.dp, bottom = ScreenBottomSpacing),
             )
         }
         if (loggedIn) {
@@ -182,7 +183,7 @@ fun FavoritesScreen(
                 onClick = { remoteReload++ },
                 style = TvButtonStyle.Ghost,
                 focusRequester = refreshButtonFocus,
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 12.dp, bottom = ScreenBottomSpacing),
             )
         }
     }

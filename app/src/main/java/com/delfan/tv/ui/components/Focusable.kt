@@ -30,12 +30,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.delfan.tv.ui.theme.DelfanPalette
@@ -83,6 +85,7 @@ fun TvFocusable(
                 onFocusChange?.invoke(state.isFocused)
                 if (state.isFocused) onFocus?.invoke()
             }
+            .focusProperties { canFocus = enabled }
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -193,6 +196,12 @@ fun CircleActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    selectedBackground: Color = DelfanPalette.Blue,
+    selectedFocusedBackground: Color = DelfanPalette.BlueBright,
+    iconTint: Color = Color.White,
+    selectedIconTint: Color = Color.White,
+    selectedBorder: Color? = null,
+    buttonTestTag: String? = null,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
 ) {
@@ -203,12 +212,14 @@ fun CircleActionButton(
     ) {
         TvFocusable(
             onClick = onClick,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .then(if (buttonTestTag != null) Modifier.testTag(buttonTestTag) else Modifier),
             shape = CircleShape,
             focusedScale = 1.12f,
-            background = if (selected) DelfanPalette.Blue else Color(0xCC1A1A1A),
-            focusedBackground = if (selected) DelfanPalette.BlueBright else DelfanPalette.SurfaceFocused,
-            unfocusedBorder = Color.White.copy(alpha = 0.4f),
+            background = if (selected) selectedBackground else Color(0xCC1A1A1A),
+            focusedBackground = if (selected) selectedFocusedBackground else DelfanPalette.SurfaceFocused,
+            unfocusedBorder = if (selected && selectedBorder != null) selectedBorder else Color.White.copy(alpha = 0.4f),
             focusedBorder = Color.White,
             enabled = enabled,
             focusRequester = focusRequester,
@@ -216,7 +227,7 @@ fun CircleActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = if (selected) selectedIconTint else iconTint,
                 modifier = Modifier.size(22.dp),
             )
         }

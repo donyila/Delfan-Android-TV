@@ -242,8 +242,9 @@ internal fun HomeContentPane(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(bottom = 36.dp),
+                .background(DelfanPalette.Background)
+                .testTag("home-list")
+                .padding(bottom = ScreenBottomSpacing),
         ) {
             if (heroItems.isNotEmpty()) {
                 item(key = "hero") {
@@ -322,6 +323,7 @@ internal fun HomeContentPane(
                     title = tr(row.title),
                     items = row.items,
                     onItemClick = onOpenItem,
+                    modifier = Modifier.testTag("home-row-${row.id}"),
                     onSeeAll = seeAll,
                     startPadding = 56,
                     showTitle = false,

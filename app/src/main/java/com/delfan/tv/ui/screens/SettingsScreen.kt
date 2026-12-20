@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import android.content.ClipData
@@ -66,8 +67,10 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
+            .padding(bottom = ScreenBottomSpacing)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 20.dp)
+            .testTag("settings-screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         ScreenHeading(title = tr("تنظیمات"), subtitle = tr("ترجیح‌های پخش، داده و حساب"))
@@ -232,7 +235,8 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                 .clip(RoundedCornerShape(14.dp))
                 .background(DelfanPalette.Surface)
                 .border(1.dp, DelfanPalette.Divider, RoundedCornerShape(14.dp))
-                .padding(18.dp),
+                .padding(18.dp)
+                .testTag("settings-about-card"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

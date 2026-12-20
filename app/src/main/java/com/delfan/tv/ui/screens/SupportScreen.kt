@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -45,8 +46,10 @@ fun SupportScreen(container: AppContainer) {
             modifier = Modifier
                 .fillMaxSize()
                 .background(DelfanPalette.Background)
+                .padding(bottom = ScreenBottomSpacing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 40.dp, vertical = 20.dp),
+                .padding(start = 40.dp, end = 40.dp, top = 20.dp)
+                .testTag("support-screen"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ScreenHeading(title = tr("پشتیبانی و اطلاعیه‌ها"), subtitle = tr("راه‌های ارتباطی و اخبار دلفان"))
@@ -114,7 +117,7 @@ fun SupportScreen(container: AppContainer) {
                     tr("در پخش‌کننده، کلیدهای Play/Pause و جلو/عقب بر روی کنترل کار می‌کنند."),
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
-                modifier = Modifier.padding(bottom = 20.dp),
+                modifier = Modifier.testTag("support-bottom-text"),
             )
         }
     }

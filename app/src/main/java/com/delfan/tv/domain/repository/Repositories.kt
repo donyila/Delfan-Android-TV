@@ -45,6 +45,8 @@ interface DelfanRepository {
     /** True when this repository can change favorites on the server. */
     suspend fun isRemoteAccount(): Boolean = false
     suspend fun setFavorite(mediaId: String, favorite: Boolean): Result<Unit> = Result.success(Unit)
+    /** Keeps cached detail/list items consistent with a successful favorite change. */
+    fun onFavoriteChanged(mediaId: String, favorite: Boolean) {}
     suspend fun favoriteItems(): List<MediaItem> = emptyList()
 }
 

@@ -115,6 +115,7 @@ object UiText {
         "{0} تماشا شده" to "{0} watched",
         "تمام شد" to "Completed",
         "لیست من" to "My List",
+        "افزودن به علاقه‌مندی‌ها" to "Add to Favorites",
         "پسندیدم" to "Like",
         "نپسندیدم" to "Dislike",
         "تیزر" to "Trailer",

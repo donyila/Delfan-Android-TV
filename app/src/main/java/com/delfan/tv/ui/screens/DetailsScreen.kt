@@ -30,8 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,6 +85,7 @@ import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.AuthState
 import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.data.tvdb.TvdbPriority
 import com.delfan.tv.domain.repository.DataMode
@@ -121,6 +123,13 @@ private data class CastDisplay(
     val role: String,
     val images: List<String>,
 )
+
+/** Green heart tint used when a title is in Favorites. */
+internal val FavoriteSelectedTint = DelfanPalette.Good
+
+/** Plus when not favorited, heart when favorited. */
+internal fun favoriteIcon(isFavorite: Boolean) =
+    if (isFavorite) Icons.Filled.Favorite else Icons.Filled.Add
 
 @Composable
 fun DetailsScreen(
@@ -203,10 +212,11 @@ private fun DetailContent(
     val favorites by container.settings.favorites.collectAsStateWithLifecycle()
     val likedIds by container.settings.likedIds.collectAsStateWithLifecycle()
     val dislikedIds by container.settings.dislikedIds.collectAsStateWithLifecycle()
+    val authState by container.auth.state.collectAsStateWithLifecycle()
+    val insecureLoginAllowed by container.settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     val progressList by container.settings.watchProgress.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val playFocus = remember { FocusRequester() }
-    var notice by remember { mutableStateOf<String?>(null) }
     var selectedSeason by rememberSaveable(item.id) { mutableStateOf(1) }
     var remoteFavoriteOverride by remember(item.id, baseItem.isFavorite) { mutableStateOf<Boolean?>(null) }
 
@@ -222,7 +232,12 @@ private fun DetailContent(
             .filter { it.mediaId == item.id && it.episodeId != null && PlaybackProgress.isResumable(it) }
             .associateBy { it.episodeId }
     }
-    val isFavorite = remoteFavoriteOverride ?: if (mode == DataMode.REMOTE) {
+    // A remote account uses the server favorite flag. Signed-out Remote mode
+    // and Sample mode use the locally persisted favorites set.
+    val usingRemoteFavorites = mode == DataMode.REMOTE &&
+        authState is AuthState.Authenticated &&
+        insecureLoginAllowed
+    val isFavorite = remoteFavoriteOverride ?: if (usingRemoteFavorites) {
         baseItem.isFavorite
     } else {
         item.id in favorites
@@ -307,9 +322,19 @@ private fun DetailContent(
     }
 
     val listState = rememberLazyListState()
+    // Header controls are all visible when the header is at scroll 0. Default
+    // focus bring-into-view may scroll a returned-to header button to the top
+    // edge; snap immediately to the complete header, without an animation that
+    // could repeat while focus moves between header buttons.
     val showHeroCompletely: () -> Unit = {
         if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            scope.launch { listState.animateScrollToItem(0) }
+            scope.launch {
+                withFrameNanos { }
+                withFrameNanos { }
+                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                    listState.scrollToItem(0)
+                }
+            }
         }
     }
 
@@ -320,8 +345,9 @@ private fun DetailContent(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .background(DelfanPalette.Background),
-            contentPadding = PaddingValues(bottom = 40.dp),
+                .background(DelfanPalette.Background)
+                .testTag("details-list")
+                .padding(bottom = ScreenBottomSpacing),
         ) {
             item(key = "hero") {
                 DetailsHero(
@@ -339,58 +365,29 @@ private fun DetailContent(
                     onPlay = { onPlay(item.id, playEpisodeId) },
                     onHeroFocused = showHeroCompletely,
                     onToggleFavorite = {
-                        if (mode == DataMode.REMOTE) {
+                        if (usingRemoteFavorites) {
                             val repo = container.catalogFor(DataMode.REMOTE)
                             scope.launch {
-                                if (repo.isRemoteAccount()) {
-                                    val target = !isFavorite
-                                    repo.setFavorite(item.id, target).onSuccess {
-                                        remoteFavoriteOverride = target
-                                        notice = if (target) {
-                                            tr("به لیست تماشای من در حساب سرور اضافه شد.")
-                                        } else {
-                                            tr("از لیست تماشای من در حساب سرور حذف شد.")
-                                        }
-                                    }.onFailure { error ->
-                                        notice = error.message ?: tr("تغییر علاقه‌مندی ناموفق بود.")
-                                    }
-                                } else {
-                                    container.settings.toggleFavorite(item.id)
-                                    notice = if (!isFavorite) {
-                                        tr("به لیست تماشای من اضافه شد (ذخیره محلی؛ برای همگام‌سازی وارد حساب شوید).")
-                                    } else {
-                                        tr("از لیست تماشای من حذف شد.")
-                                    }
+                                val target = !isFavorite
+                                repo.setFavorite(item.id, target).onSuccess {
+                                    remoteFavoriteOverride = target
+                                    repo.onFavoriteChanged(item.id, target)
                                 }
                             }
                         } else {
                             container.settings.toggleFavorite(item.id)
-                            notice = if (isFavorite) tr("از لیست تماشای من حذف شد.") else tr("به لیست تماشای من اضافه شد.")
                         }
                     },
                     onToggleLike = {
                         val target = if (isLiked) null else 1
                         container.settings.setReaction(item.id, target)
-                        notice = if (target == 1) tr("پسندیدن شما ذخیره شد.") else tr("پسندیدن شما برداشته شد.")
                     },
                     onToggleDislike = {
                         val target = if (isDisliked) null else -1
                         container.settings.setReaction(item.id, target)
-                        notice = if (target == -1) tr("نپسندیدن شما ذخیره شد.") else tr("نپسندیدن شما برداشته شد.")
                     },
                     onPlayTrailer = { url -> onPlayTrailer(item.id, url) },
                 )
-            }
-
-            if (notice != null) {
-                item(key = "notice") {
-                    Text(
-                        text = notice.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DelfanPalette.Accent,
-                        modifier = Modifier.padding(horizontal = 56.dp, vertical = 10.dp),
-                    )
-                }
             }
 
             item(key = "info") {
@@ -465,6 +462,7 @@ private fun DetailContent(
                         title = tr("عناوین مرتبط"),
                         items = related,
                         onItemClick = onOpenItem,
+                        modifier = Modifier.testTag("details-related"),
                         startPadding = 56,
                         cardWidth = 120.dp,
                         showTitle = false,
@@ -688,29 +686,38 @@ private fun DetailsHero(
                     style = TvButtonStyle.Primary,
                     icon = Icons.Filled.PlayArrow,
                     focusRequester = playFocus,
+                    modifier = Modifier.testTag("details-play"),
                 )
                 CircleActionButton(
-                    icon = if (isFavorite) Icons.Filled.Check else Icons.Filled.Add,
-                    label = tr("لیست من"),
+                    icon = favoriteIcon(isFavorite),
+                    label = if (isFavorite) tr("حذف از علاقه‌مندی‌ها") else tr("افزودن به علاقه‌مندی‌ها"),
                     selected = isFavorite,
+                    selectedBackground = DelfanPalette.Surface,
+                    selectedFocusedBackground = DelfanPalette.SurfaceFocused,
+                    selectedIconTint = FavoriteSelectedTint,
+                    selectedBorder = FavoriteSelectedTint,
+                    buttonTestTag = "details-favorite",
                     onClick = onToggleFavorite,
                 )
                 CircleActionButton(
                     icon = Icons.Filled.ThumbUp,
                     label = tr("پسندیدم"),
                     selected = isLiked,
+                    buttonTestTag = "details-like",
                     onClick = onToggleLike,
                 )
                 CircleActionButton(
                     icon = Icons.Filled.ThumbDown,
                     label = tr("نپسندیدم"),
                     selected = isDisliked,
+                    buttonTestTag = "details-dislike",
                     onClick = onToggleDislike,
                 )
                 if (trailerUrl != null) {
                     CircleActionButton(
                         icon = Icons.Filled.PlayArrow,
                         label = tr("تیزر"),
+                        buttonTestTag = "details-trailer",
                         onClick = { onPlayTrailer(trailerUrl) },
                     )
                 }
@@ -1046,7 +1053,7 @@ private fun EpisodeRow(
 private fun BackCircleButton(onClick: () -> Unit) {
     TvFocusable(
         onClick = onClick,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(44.dp).testTag("details-back"),
         shape = CircleShape,
         focusedScale = 1.12f,
         background = Color.Black.copy(alpha = 0.68f),

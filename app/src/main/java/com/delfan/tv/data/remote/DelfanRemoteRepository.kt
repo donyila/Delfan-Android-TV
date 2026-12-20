@@ -377,7 +377,29 @@ class DelfanRemoteRepository(
         if (!isRemoteAccount()) throw DelfanApiException.NotAuthenticated()
         val action = if (favorite) "new" else "del"
         apiRaw(DelfanProtocol.FILE_FAVS, action, params = listOf("id" to mediaId))
+        onFavoriteChanged(mediaId, favorite)
         Unit
+    }
+
+    override fun onFavoriteChanged(mediaId: String, favorite: Boolean) {
+        detailCache.computeIfPresent(mediaId) { _, detail ->
+            detail.copy(item = detail.item.copy(isFavorite = favorite))
+        }
+        metadataCache.replaceAll { _, pair ->
+            if (pair.second.item.id == mediaId) {
+                pair.first to pair.second.copy(item = pair.second.item.copy(isFavorite = favorite))
+            } else {
+                pair
+            }
+        }
+        homeCache = homeCache?.let { (time, home) ->
+            fun MediaItem.withFavorite(): MediaItem =
+                if (id == mediaId) copy(isFavorite = favorite) else this
+            time to home.copy(
+                hero = home.hero.map { it.withFavorite() },
+                rows = home.rows.map { row -> row.copy(items = row.items.map { it.withFavorite() }) },
+            )
+        }
     }
 
     override suspend fun favoriteItems(): List<MediaItem> {

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -157,8 +158,10 @@ fun CollectionsScreen(
         columns = GridCells.Adaptive(minSize = 300.dp),
         modifier = Modifier
             .fillMaxSize()
-            .background(DelfanPalette.Background),
-        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 20.dp),
+            .background(DelfanPalette.Background)
+            .testTag("collections-grid")
+            .padding(bottom = ScreenBottomSpacing),
+        contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -221,7 +224,7 @@ private fun CollectionCard(
     }
     TvFocusable(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(4.dp),
+        modifier = Modifier.fillMaxWidth().padding(4.dp).testTag("collection-item-${collection.id}"),
         focusRequester = focusRequester,
         shape = RoundedCornerShape(16.dp),
         focusedScale = 1.05f,

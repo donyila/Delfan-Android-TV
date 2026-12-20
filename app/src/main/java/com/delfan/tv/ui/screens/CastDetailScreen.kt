@@ -46,7 +46,7 @@ fun CastDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 20.dp),
     ) {
         ScreenHeading(title = title, subtitle = null)
         when (state) {

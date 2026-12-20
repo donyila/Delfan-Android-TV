@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.delfan.tv.AppContainer
@@ -70,7 +71,7 @@ fun LastViewedScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DelfanPalette.Background)
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(start = 40.dp, end = 40.dp, top = 20.dp),
     ) {
         ScreenHeading(
             title = tr("آخرین بازدیدها"),
@@ -81,12 +82,13 @@ fun LastViewedScreen(
                 text = tr("هنوز عنوانی مشاهده نکرده‌اید. پس از باز کردن یا پخش هر عنوان، اینجا نمایش داده می‌شود."),
                 style = MaterialTheme.typography.bodyMedium,
                 color = DelfanPalette.TextSecondary,
+                modifier = Modifier.padding(bottom = ScreenBottomSpacing),
             )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 88.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp, top = 8.dp),
+                modifier = Modifier.fillMaxSize().testTag("last-viewed-grid").padding(bottom = ScreenBottomSpacing),
+                contentPadding = PaddingValues(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -102,6 +104,7 @@ fun LastViewedScreen(
                     PosterCard(
                         item = item,
                         onClick = { onOpenItem(item) },
+                        modifier = Modifier.testTag("last-viewed-item-${entry.mediaId}"),
                         width = null,
                         focusRequester = if (index == 0) firstItemFocus else null,
                     )

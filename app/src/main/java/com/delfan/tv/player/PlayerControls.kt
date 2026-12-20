@@ -4,8 +4,8 @@ package com.delfan.tv.player
  * Pure helper for Android TV player control behaviour.
  *
  * Keeping the decision logic here (instead of inside Compose) makes it
- * unit-testable and keeps a single source of truth for seek clamping and
- * the auto-hide rule.
+ * unit-testable and keeps a single source of truth for seek clamping,
+ * Back behaviour and the auto-hide rule.
  */
 object PlayerControls {
 
@@ -41,11 +41,29 @@ object PlayerControls {
         object PassThrough : Action()
     }
 
+    enum class BackAction {
+        CLOSE_POPUP,
+        EXIT_PLAYER,
+        REVEAL_CONTROLS,
+    }
+
+    /**
+     * Exact player Back order: an open settings popup closes first. Otherwise
+     * visible controls exit immediately, and hidden controls only reveal.
+     */
+    fun handleBack(controlsVisible: Boolean, popupOpen: Boolean): BackAction = when {
+        popupOpen -> BackAction.CLOSE_POPUP
+        controlsVisible -> BackAction.EXIT_PLAYER
+        else -> BackAction.REVEAL_CONTROLS
+    }
+
     /**
      * Decide what a remote key press should do given the current visibility
-     * of the controls. The caller applies the returned action.
+     * of the controls. While a modal popup is open all keys pass through so
+     * OK selects the focused option and never toggles playback.
      */
-    fun handleKey(key: Key, controlsVisible: Boolean): Action {
+    fun handleKey(key: Key, controlsVisible: Boolean, popupOpen: Boolean = false): Action {
+        if (popupOpen) return Action.PassThrough
         return if (!controlsVisible) {
             when (key) {
                 Key.LEFT -> Action.Seek(-SEEK_STEP_MS, false)
