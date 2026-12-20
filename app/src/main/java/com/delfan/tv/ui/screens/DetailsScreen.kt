@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import com.delfan.tv.common.CountryNames
 import com.delfan.tv.common.GenreNames
 import com.delfan.tv.common.OverviewSelection
@@ -607,7 +610,7 @@ private fun DetailsHero(
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val logoUrl = ArtworkSelection.logo(item).firstOrNull()
     val logoRequest = remember(context, logoUrl) {
-        ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()
+        ImageRequest.Builder(context).data(logoUrl).imageCategory(ImageCategory.LOGO).crossfade(true).build()
     }
     val year = item.year.takeIf { it > 0 }?.toString()?.toLocalizedDigits()
     val rating = item.tvdbContentRating?.takeIf { it.isNotBlank() }

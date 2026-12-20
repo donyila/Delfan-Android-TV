@@ -1,5 +1,10 @@
 package com.delfan.tv.data.tvdb
 
+import android.graphics.drawable.BitmapDrawable
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.ImageDiagnostic
+import com.delfan.tv.common.ImageDiagnostics
+import com.delfan.tv.common.ImageStage
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 
@@ -15,6 +20,7 @@ import coil.request.ErrorResult
 import coil.request.ImageRequest
 import coil.request.Options
 import coil.request.SuccessResult
+import coil.network.HttpException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -356,7 +362,7 @@ class TvdbImageEventListener(
     }
 
     override fun fetchEnd(request: ImageRequest, fetcher: Fetcher, options: Options, result: FetchResult?) {
-        tracker.recordImageFetch(true)
+        tracker.recordImageFetch(result != null)
     }
 
     override fun decodeStart(request: ImageRequest, decoder: Decoder, options: Options) {
@@ -364,21 +370,94 @@ class TvdbImageEventListener(
     }
 
     override fun decodeEnd(request: ImageRequest, decoder: Decoder, options: Options, result: DecodeResult?) {
-        tracker.recordImageDecode(true)
+        tracker.recordImageDecode(result != null)
     }
 
     override fun onSuccess(request: ImageRequest, result: SuccessResult) {
         stages.remove(request)
+        val category = categoryOf(request)
+        val host = hostOf(request)
+        val drawable = result.drawable
+        val width = (drawable as? BitmapDrawable)?.bitmap?.width ?: drawable.intrinsicWidth.takeIf { it > 0 }
+        val height = (drawable as? BitmapDrawable)?.bitmap?.height ?: drawable.intrinsicHeight.takeIf { it > 0 }
+        val previous = ImageDiagnostics.last(category)
+        val sameHost = previous?.host == host
+        ImageDiagnostics.record(
+            ImageDiagnostic(
+                category = category,
+                host = host,
+                statusCode = previous?.takeIf { sameHost }?.statusCode,
+                finalHost = previous?.takeIf { sameHost }?.finalHost,
+                contentType = previous?.takeIf { sameHost }?.contentType,
+                contentLength = previous?.takeIf { sameHost }?.contentLength,
+                retryCount = previous?.takeIf { sameHost }?.retryCount ?: 0,
+                elapsedMs = previous?.takeIf { sameHost }?.elapsedMs ?: 0L,
+                success = true,
+                width = width,
+                height = height,
+            )
+        )
     }
 
     override fun onCancel(request: ImageRequest) {
-        stages.remove(request)
+        val previousStage = stages.remove(request)
         tracker.recordImageCancel()
+        ImageDiagnostics.record(
+            ImageDiagnostic(
+                category = categoryOf(request),
+                host = hostOf(request),
+                stage = ImageStage.CANCEL,
+                message = "cancelled during ${previousStage?.name ?: "fetch"}",
+                success = false,
+            )
+        )
     }
 
     override fun onError(request: ImageRequest, result: ErrorResult) {
-        val stage = stages.remove(request)
-        tracker.recordImageError(result.throwable, atDecode = stage == Stage.DECODING)
+        val previousStage = stages.remove(request)
+        val error = result.throwable
+        val category = categoryOf(request)
+        val host = hostOf(request)
+        val previous = ImageDiagnostics.last(category)
+        val sameHost = previous?.host == host
+        val http = error as? HttpException
+        val stage = when {
+            http != null -> ImageStage.HTTP
+            previousStage == Stage.DECODING -> ImageStage.DECODE
+            else -> ImageDiagnostics.classify(error).let {
+                if (it == ImageStage.UNKNOWN) ImageStage.DECODE else it
+            }
+        }
+        tracker.recordImageError(error, atDecode = stage == ImageStage.DECODE)
+        ImageDiagnostics.record(
+            ImageDiagnostic(
+                category = category,
+                host = host,
+                statusCode = http?.response?.code ?: previous?.takeIf { sameHost }?.statusCode,
+                finalHost = http?.response?.request?.url?.host ?: previous?.takeIf { sameHost }?.finalHost,
+                contentType = http?.response?.header("Content-Type") ?: previous?.takeIf { sameHost }?.contentType,
+                contentLength = http?.response?.header("Content-Length")?.toLongOrNull()
+                    ?: previous?.takeIf { sameHost }?.contentLength,
+                stage = stage,
+                exceptionClass = error.javaClass.simpleName,
+                message = ImageDiagnostics.sanitizeMessage(error.message),
+                retryCount = previous?.takeIf { sameHost }?.retryCount ?: 0,
+                elapsedMs = previous?.takeIf { sameHost }?.elapsedMs ?: 0L,
+                success = false,
+            )
+        )
+    }
+
+    private fun categoryOf(request: ImageRequest): ImageCategory =
+        request.tags.tag(ImageCategory::class.java) ?: ImageCategory.OTHER
+
+    private fun hostOf(request: ImageRequest): String {
+        val url = when (val data = request.data) {
+            is String -> data
+            is android.net.Uri -> data.toString()
+            else -> null
+        }
+        return ImageDiagnostics.hostOf(url)
     }
 }
 
@@ -401,6 +480,9 @@ fun TvdbDiagnosticsState.toReport(versionName: String): String = buildString {
     appendLine("imagesShown=$imageLoadSuccesses imageDisplayFailures=$imageLoadFailures imageCancelled=$imageCancelled")
     appendLine("lastTvdbError=${lastTvdbError ?: "-"}")
     appendLine("lastCoilError=${lastImageError ?: "-"}")
+    ImageDiagnostics.lastByCategory.value.values.forEach { diagnostic ->
+        appendLine("image[${diagnostic.category.name}]=${diagnostic.summary()}")
+    }
     appendLine("lastSuccessAt=${lastSuccessAt?.let { formatDiagnosticsTime(it) } ?: "-"}")
     appendLine("lastResult=${lastResult ?: "-"}")
 }

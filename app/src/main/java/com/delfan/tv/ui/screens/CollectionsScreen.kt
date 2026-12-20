@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.background
@@ -220,7 +223,7 @@ private fun CollectionCard(
 ) {
     val context = LocalContext.current
     val request = remember(context, collection.posterUrl) {
-        ImageRequest.Builder(context).data(collection.posterUrl).crossfade(true).build()
+        ImageRequest.Builder(context).data(collection.posterUrl).imageCategory(ImageCategory.POSTER).crossfade(true).build()
     }
     TvFocusable(
         onClick = onClick,

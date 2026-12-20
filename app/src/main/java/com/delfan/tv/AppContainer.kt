@@ -3,6 +3,7 @@ package com.delfan.tv
 import android.app.Application
 import android.content.Context
 import com.delfan.tv.data.LocalSettingsRepository
+import com.delfan.tv.common.ImageNetworking
 import com.delfan.tv.data.SampleDelfanRepository
 import com.delfan.tv.data.remote.BootstrapConfigProvider
 import com.delfan.tv.data.remote.DelfanApiClient
@@ -18,9 +19,6 @@ import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.StreamResolver
 import com.delfan.tv.player.DemoStreamResolver
 import coil.Coil
-import coil.ImageLoader
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,35 +86,16 @@ class DelfanTvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        // Dedicated image HTTP client: follows redirects, uses system TLS trust,
-        // and keeps connect/read timeouts short so a dead image host fails over
-        // to the next Delfan/TVDB candidate quickly.
-        val imageHttp = OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .retryOnConnectionFailure(true)
-            .build()
-        // Persistent disk cache for all images (poster/backdrop/logo/cast).
-        val imageCacheDir = cacheDir.resolve("image_cache")
-        imageCacheDir.mkdirs()
-        val diskCache = coil.disk.DiskCache.Builder()
-            .directory(imageCacheDir)
-            .maxSizeBytes(300L * 1024 * 1024)
-            .build()
-        // Count image fetch/decode outcomes for TVDB diagnostics without logging URLs.
+        // One shared image pipeline for every image category. The shared
+        // loader disables hardware bitmaps for Android 13 projector GPU
+        // compatibility and keeps bounded retries plus persistent caches.
+        val imageHttp = ImageNetworking.httpClient()
         Coil.setImageLoader(
-            ImageLoader.Builder(this)
-                .okHttpClient(imageHttp)
-                .diskCache(diskCache)
-                .memoryCache {
-                    coil.memory.MemoryCache.Builder(this)
-                        .maxSizePercent(0.25)
-                        .build()
-                }
-                .eventListener(container.tvdb.coilEventListener)
-                .build()
+            ImageNetworking.imageLoader(
+                context = this,
+                http = imageHttp,
+                eventListener = container.tvdb.coilEventListener,
+            )
         )
     }
 }

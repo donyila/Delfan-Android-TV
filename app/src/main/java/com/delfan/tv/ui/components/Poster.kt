@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.components
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +119,7 @@ fun PosterArt(
     val request = remember(context, currentUrl) {
         ImageRequest.Builder(context)
             .data(currentUrl)
+            .imageCategory(ImageCategory.POSTER)
             .crossfade(true)
             .build()
     }
@@ -212,6 +216,7 @@ fun BackdropArt(
     val request = remember(context, currentUrl) {
         ImageRequest.Builder(context)
             .data(currentUrl)
+            .imageCategory(ImageCategory.BACKDROP)
             .crossfade(true)
             .build()
     }

@@ -1,5 +1,8 @@
 package com.delfan.tv.ui
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -578,7 +581,10 @@ private suspend fun preloadHomeImages(
 ) {
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val home: HomeContent = runCatching { container.catalogFor(mode).home() }.getOrNull() ?: return@withContext
-        val urls = linkedSetOf<String>()
+        val urls = linkedMapOf<String, ImageCategory>()
+        fun add(url: String?, category: ImageCategory) {
+            url?.takeIf { it.startsWith("http") }?.let { urls.putIfAbsent(it, category) }
+        }
         home.hero.take(3).forEach { hero ->
             val enriched = runCatching {
                 container.tvdb.enrich(
@@ -589,28 +595,31 @@ private suspend fun preloadHomeImages(
                 )
             }.getOrNull()
             (listOf(enriched, hero).filterNotNull()).forEach { it2 ->
-                it2.backdropUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                it2.logoUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                it2.posterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                it2.delfanPosterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                it2.delfanArtworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                add(it2.backdropUrl, ImageCategory.BACKDROP)
+                add(it2.logoUrl, ImageCategory.LOGO)
+                add(it2.posterUrl, ImageCategory.POSTER)
+                add(it2.delfanPosterUrl, ImageCategory.POSTER)
+                add(it2.delfanArtworkUrl, ImageCategory.BACKDROP)
             }
         }
         home.rows.forEach { row ->
             row.items.take(12).forEach { item ->
-                item.posterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                item.delfanPosterUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                item.artworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
-                item.delfanArtworkUrl?.takeIf { it.startsWith("http") }?.let { urls += it }
+                add(item.posterUrl, ImageCategory.POSTER)
+                add(item.delfanPosterUrl, ImageCategory.POSTER)
+                add(item.artworkUrl, ImageCategory.POSTER)
+                add(item.delfanArtworkUrl, ImageCategory.POSTER)
             }
         }
         val loader = coil.Coil.imageLoader(context)
         // Real preload: execute() awaits download+decode; bounded concurrency;
         // failures of individual URLs do not abort the rest.
-        urls.forEach { url ->
+        urls.forEach { (url, category) ->
             runCatching {
                 loader.execute(
-                    coil.request.ImageRequest.Builder(context).data(url).build()
+                    coil.request.ImageRequest.Builder(context)
+                        .data(url)
+                        .imageCategory(category)
+                        .build()
                 )
             }
         }

@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.components
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +59,7 @@ fun CastMemberCard(
     }
     val currentUrl = candidates.getOrNull(attempt)
     val request = remember(context, currentUrl) {
-        ImageRequest.Builder(context).data(currentUrl).crossfade(true).build()
+        ImageRequest.Builder(context).data(currentUrl).imageCategory(ImageCategory.CAST).crossfade(true).build()
     }
     TvFocusable(
         onClick = onClick,

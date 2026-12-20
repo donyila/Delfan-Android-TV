@@ -43,6 +43,7 @@ import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.data.tvdb.formatDiagnosticsTime
 import com.delfan.tv.data.tvdb.toReport
+import com.delfan.tv.ui.components.ImageDiagnosticsCard
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
@@ -275,6 +276,10 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                 style = MaterialTheme.typography.labelMedium,
                 color = DelfanPalette.TextMuted,
             )
+        }
+
+        if (BuildConfig.DEBUG) {
+            ImageDiagnosticsCard(container)
         }
     }
 }

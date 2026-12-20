@@ -1,5 +1,8 @@
 package com.delfan.tv.ui.screens
 
+import com.delfan.tv.common.ImageCategory
+import com.delfan.tv.common.imageCategory
+
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -435,7 +438,7 @@ private fun HeroBanner(
     val overview = OverviewSelection.forLanguage(item, AppLocale.current)
     val logoUrl = item.logoUrl?.takeIf { it.startsWith("http") }
     val logoRequest = remember(context, logoUrl) {
-        ImageRequest.Builder(context).data(logoUrl).crossfade(true).build()
+        ImageRequest.Builder(context).data(logoUrl).imageCategory(ImageCategory.LOGO).crossfade(true).build()
     }
     val logoHeight = (heroHeight.value * 0.18f).coerceIn(52f, 110f).dp
     val trailerUrl = item.trailerUrl?.takeIf { isPlayableTrailerUrl(it) }
