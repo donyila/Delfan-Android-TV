@@ -5,8 +5,11 @@ import com.delfan.tv.common.GenreNames
 import com.delfan.tv.common.OverviewSelection
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,6 +134,9 @@ internal val FavoriteSelectedTint = DelfanPalette.Good
 internal fun favoriteIcon(isFavorite: Boolean) =
     if (isFavorite) Icons.Filled.Favorite else Icons.Filled.Add
 
+@OptIn(ExperimentalFoundationApi::class)
+private val MinimalBringIntoViewSpec = object : BringIntoViewSpec {}
+
 @Composable
 fun DetailsScreen(
     mediaId: String,
@@ -176,6 +182,7 @@ fun DetailsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailContent(
     payload: DetailPayload,
@@ -338,7 +345,10 @@ private fun DetailContent(
         }
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalBringIntoViewSpec provides MinimalBringIntoViewSpec,
+    ) {
         // The Hero/Header is the first item of the single scroll list, so it
         // moves with the page and is never a fixed or sticky header.
         LazyColumn(

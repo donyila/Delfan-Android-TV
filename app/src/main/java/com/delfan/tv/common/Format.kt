@@ -1,5 +1,7 @@
 package com.delfan.tv.common
 
+import com.delfan.tv.domain.repository.UiLanguage
+
 /** Converts ASCII digits to Persian digits (۰-۹). */
 fun String.toPersianDigits(): String = buildString {
     for (ch in this@toPersianDigits) {
@@ -9,16 +11,31 @@ fun String.toPersianDigits(): String = buildString {
 
 fun Int.toPersianDigits(): String = toString().toPersianDigits()
 
-/** 118 -> "۱ ساعت و ۵۸ دقیقه" */
-fun formatMinutes(minutes: Int): String {
+/** Localized runtime text, e.g. "1 hour 31 minutes" or "۱ ساعت و ۳۱ دقیقه". */
+fun formatMinutes(minutes: Int?, language: UiLanguage = AppLocale.current): String {
+    if (minutes == null || minutes <= 0) return ""
     val hours = minutes / 60
     val mins = minutes % 60
-    return when {
-        hours > 0 && mins > 0 -> "${hours.toPersianDigits()} ساعت و ${mins.toPersianDigits()} دقیقه"
-        hours > 0 -> "${hours.toPersianDigits()} ساعت"
-        else -> "${mins.toPersianDigits()} دقیقه"
+    return if (language == UiLanguage.ENGLISH) {
+        when {
+            hours > 0 && mins > 0 -> "${hours} ${if (hours == 1) "hour" else "hours"} ${mins} ${if (mins == 1) "minute" else "minutes"}"
+            hours > 0 -> "${hours} ${if (hours == 1) "hour" else "hours"}"
+            else -> "${mins} ${if (mins == 1) "minute" else "minutes"}"
+        }
+    } else {
+        when {
+            hours > 0 && mins > 0 -> "${hours.toPersianDigits()} ساعت و ${mins.toPersianDigits()} دقیقه"
+            hours > 0 -> "${hours.toPersianDigits()} ساعت"
+            else -> "${mins.toPersianDigits()} دقیقه"
+        }
     }
 }
+
+/** Alias kept for callers that describe the value as a runtime. */
+fun formatRuntime(minutes: Int?, language: UiLanguage = AppLocale.current): String = formatMinutes(minutes, language)
+
+/** Alias kept for callers that describe the value as a duration. */
+fun formatDuration(minutes: Int?, language: UiLanguage = AppLocale.current): String = formatMinutes(minutes, language)
 
 fun formatImdb(value: Double?): String =
     value?.let { String.format("%.1f", it).toLocalizedDigits() } ?: "—"
