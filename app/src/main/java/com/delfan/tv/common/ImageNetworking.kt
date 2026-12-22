@@ -20,7 +20,7 @@ object ImageNetworking {
     const val MAX_RETRIES = 2
     const val CONNECT_TIMEOUT_SECONDS = 15L
     const val READ_TIMEOUT_SECONDS = 30L
-    const val USER_AGENT = "DelfanTV/1.3.7 (Android)"
+    const val USER_AGENT = "DelfanTV/1.3.8 (Android)"
     private const val DISK_CACHE_BYTES = 150L * 1024 * 1024
 
     fun httpClient(): OkHttpClient = OkHttpClient.Builder()

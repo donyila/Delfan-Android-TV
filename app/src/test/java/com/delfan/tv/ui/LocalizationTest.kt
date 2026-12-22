@@ -100,7 +100,9 @@ class LocalizationTest {
     fun contentDirectionIsRtlForPersianAndLtrForEnglish() {
         assertEquals(LayoutDirection.Rtl, contentLayoutDirection(UiLanguage.PERSIAN))
         assertEquals(LayoutDirection.Ltr, contentLayoutDirection(UiLanguage.ENGLISH))
-        // The rail shell direction is always LTR, independent from content language.
+        // The shell follows the selected language so the rail is right in Persian and left in English.
+        assertEquals(LayoutDirection.Rtl, railLayoutDirection(UiLanguage.PERSIAN))
+        assertEquals(LayoutDirection.Ltr, railLayoutDirection(UiLanguage.ENGLISH))
         assertTrue(shouldShowRail("home"))
     }
 

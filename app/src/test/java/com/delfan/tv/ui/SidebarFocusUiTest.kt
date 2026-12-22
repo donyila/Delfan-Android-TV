@@ -96,7 +96,10 @@ class SidebarFocusUiTest {
         val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
         if (focused.isEmpty()) return false
         return runCatching {
-            rule.onAllNodes(isFocused()).onFirst().getBoundsInRoot().left >= 80.dp
+            val rail = railItem("تنظیمات").getBoundsInRoot()
+            val content = rule.onAllNodes(isFocused()).onFirst().getBoundsInRoot()
+            // The rail is full height on the right for Persian RTL and on the left for English LTR.
+            content.right <= rail.left + 1.dp || content.left >= rail.right - 1.dp
         }.getOrDefault(false)
     }
 

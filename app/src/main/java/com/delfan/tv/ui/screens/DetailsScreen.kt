@@ -6,6 +6,8 @@ import com.delfan.tv.common.imageCategory
 import com.delfan.tv.common.CountryNames
 import com.delfan.tv.common.GenreNames
 import com.delfan.tv.common.OverviewSelection
+import com.delfan.tv.common.MediaAvailabilityFeature
+import com.delfan.tv.common.mediaAvailabilityLabel
 import com.delfan.tv.common.tr
 import com.delfan.tv.common.trf
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -89,6 +91,7 @@ import com.delfan.tv.common.isPlayableTrailerUrl
 import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.StreamOption
+import com.delfan.tv.domain.model.MediaAvailability
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.displayTitle
 import com.delfan.tv.domain.model.MediaType
@@ -115,6 +118,7 @@ import com.delfan.tv.ui.components.TvChip
 import com.delfan.tv.ui.components.TvFocusable
 import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.theme.DelfanPalette
+import com.delfan.tv.ui.theme.LocalDelfanTextStyles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -759,6 +763,7 @@ private fun DetailsHero(
                     )
                 }
                 item.imdb?.takeIf { it > 0 }?.let { ImdbBadge(it) }
+                AvailabilityTags(item.availability)
             }
 
             if (progress != null && progress.durationMs > 0) {
@@ -907,9 +912,6 @@ private fun DetailsInfo(
                 (item.tvdbSeasonCount ?: item.seasons.size.takeIf { it > 0 })?.let {
                     InfoLine(tr("تعداد فصل"), trf("{0} فصل", it.toLocalizedDigits()))
                 }
-            }
-            item.dubbing?.takeIf { it.isNotBlank() }?.let {
-                InfoLine(tr("صداگذاری"), it)
             }
         }
     }
@@ -1184,9 +1186,36 @@ private fun BackCircleButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun MetaTag(text: String) {
+internal fun AvailabilityTags(
+    availability: MediaAvailability,
+    language: UiLanguage = com.delfan.tv.common.AppLocale.current,
+    modifier: Modifier = Modifier,
+) {
+    if (!availability.hasDubbing && !availability.hasSubtitles) return
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (availability.hasDubbing) {
+            MetaTag(
+                text = mediaAvailabilityLabel(MediaAvailabilityFeature.DUBBED, language),
+                modifier = Modifier.testTag("details-availability-dubbed"),
+            )
+        }
+        if (availability.hasSubtitles) {
+            MetaTag(
+                text = mediaAvailabilityLabel(MediaAvailabilityFeature.SUBTITLED, language),
+                modifier = Modifier.testTag("details-availability-subtitled"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetaTag(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(4.dp))
             .background(Color.White.copy(alpha = 0.12f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1214,10 +1243,9 @@ private fun ImdbBadge(rating: Double) {
         ) {
             Text(
                 text = "IMDb",
-                style = MaterialTheme.typography.labelMedium,
+                style = LocalDelfanTextStyles.current.imdbBadge,
                 color = Color.Black,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
             )
         }
         Text(

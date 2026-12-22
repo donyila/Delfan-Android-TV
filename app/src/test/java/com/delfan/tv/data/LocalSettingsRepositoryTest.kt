@@ -2,6 +2,7 @@ package com.delfan.tv.data
 
 import android.content.Context
 import com.delfan.tv.domain.model.WatchProgress
+import com.delfan.tv.domain.repository.FontSize
 import com.delfan.tv.player.PlaybackProgress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,6 +87,32 @@ class LocalSettingsRepositoryTest {
         val repo = LocalSettingsRepository(context)
         val ids = repo.watchProgress.value.map { it.mediaId }
         assertEquals(listOf("old-active"), ids)
+    }
+
+    @Test
+    fun defaultFontSizeIsMediumAndSelectionPersistsAcrossRestart() {
+        val fresh = LocalSettingsRepository(context)
+        assertEquals(FontSize.MEDIUM, fresh.fontSize.value)
+
+        fresh.setFontSize(FontSize.SMALL)
+        assertEquals(FontSize.SMALL, LocalSettingsRepository(context).fontSize.value)
+
+        fresh.setFontSize(FontSize.LARGE)
+        assertEquals(FontSize.LARGE, LocalSettingsRepository(context).fontSize.value)
+
+        fresh.setFontSize(FontSize.MEDIUM)
+        assertEquals(FontSize.MEDIUM, LocalSettingsRepository(context).fontSize.value)
+    }
+
+    @Test
+    fun invalidOrMissingStoredFontSizeFallsBackToMedium() {
+        context.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
+            .edit().putString("font_size", "HUGE").commit()
+        assertEquals(FontSize.MEDIUM, LocalSettingsRepository(context).fontSize.value)
+
+        context.getSharedPreferences("delfan_tv_prefs", Context.MODE_PRIVATE)
+            .edit().remove("font_size").commit()
+        assertEquals(FontSize.MEDIUM, LocalSettingsRepository(context).fontSize.value)
     }
 
     @Test

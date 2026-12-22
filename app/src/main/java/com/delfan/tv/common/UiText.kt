@@ -246,6 +246,8 @@ object UiText {
         "به‌صورت پیش‌فرض ارسال رمز و توکن روی HTTP مسدود است." to "Sending passwords and tokens over HTTP is blocked by default.",
         "غیرفعال (پیش‌فرض امن)" to "Disabled (secure default)",
         "فعال — ریسک را می‌دانم و اجازه می‌دهم" to "Enabled — I understand the risk and allow it",
+        "سایز فونت" to "Font Size",
+        "اندازه متن برنامه را انتخاب کنید." to "Choose the text size for the app.",
         "اندازه زیرنویس" to "Subtitle Size",
         "اندازه متن زیرنویس در پخش‌کننده را انتخاب کنید." to "Choose the subtitle text size in the player.",
         "کوچک" to "Small",

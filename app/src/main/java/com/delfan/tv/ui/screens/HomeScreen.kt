@@ -97,6 +97,7 @@ import com.delfan.tv.ui.components.loadState
 import com.delfan.tv.ui.LocalScreenRoute
 import com.delfan.tv.ui.LocalSidebarFocusCoordinator
 import com.delfan.tv.ui.theme.DelfanPalette
+import com.delfan.tv.ui.theme.LocalDelfanTextStyles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -533,7 +534,7 @@ private fun HeroBanner(
                         loading = {
                             Text(
                                 text = item.displayTitle(LocalShowEnglishTitles.current),
-                                style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
+                                style = LocalDelfanTextStyles.current.heroTitle,
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -542,7 +543,7 @@ private fun HeroBanner(
                         error = {
                             Text(
                                 text = item.displayTitle(LocalShowEnglishTitles.current),
-                                style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
+                                style = LocalDelfanTextStyles.current.heroTitle,
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -553,7 +554,7 @@ private fun HeroBanner(
                 } else {
                     Text(
                         text = item.displayTitle(LocalShowEnglishTitles.current),
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = HeroTitleFontSize),
+                        style = LocalDelfanTextStyles.current.heroTitle,
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -674,10 +675,9 @@ private fun ImdbBadge(rating: Double) {
         ) {
             Text(
                 text = "IMDb",
-                style = MaterialTheme.typography.labelMedium,
+                style = LocalDelfanTextStyles.current.imdbBadge,
                 color = Color.Black,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
             )
         }
         Text(

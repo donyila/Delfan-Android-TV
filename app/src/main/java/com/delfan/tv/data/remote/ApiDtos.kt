@@ -13,6 +13,7 @@ import com.delfan.tv.domain.model.ContentRow
 import com.delfan.tv.domain.model.Episode
 import com.delfan.tv.domain.model.Genre
 import com.delfan.tv.domain.model.HomeContent
+import com.delfan.tv.domain.model.MediaAvailability
 import com.delfan.tv.domain.model.MediaItem
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.NewsItem
@@ -423,7 +424,8 @@ object DtoParser {
                 seasons = seasons,
                 streams = emptyList(),
                 status = det.string("state_serie").ifBlank { null },
-                dubbing = det.string("is_duble").takeIf { it.length > 1 },
+                dubbing = det.stringOrNull("is_duble"),
+                availability = MediaAvailability.fromDelfanStatus(det.stringOrNull("is_duble")),
                 posterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
                 artworkUrl = det.stringOrNull("thumbnail_url") ?: det.stringOrNull("poster_url"),
                 delfanPosterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
@@ -454,7 +456,8 @@ object DtoParser {
             description = cleanedDescription,
             cast = mergedCast,
             streams = options,
-            dubbing = det.string("is_duble").takeIf { it.length > 1 },
+            dubbing = det.stringOrNull("is_duble"),
+            availability = MediaAvailability.fromDelfanStatus(det.stringOrNull("is_duble")),
             posterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),
             artworkUrl = det.stringOrNull("thumbnail_url") ?: det.stringOrNull("poster_url"),
             delfanPosterUrl = det.stringOrNull("poster_url") ?: det.stringOrNull("thumbnail_url"),

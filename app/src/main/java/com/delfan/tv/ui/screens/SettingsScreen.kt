@@ -39,11 +39,9 @@ import com.delfan.tv.common.toLocalizedDigits
 import com.delfan.tv.common.trf
 import com.delfan.tv.R
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.FontSize
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.UiLanguage
-import com.delfan.tv.data.tvdb.formatDiagnosticsTime
-import com.delfan.tv.data.tvdb.toReport
-import com.delfan.tv.ui.components.ImageDiagnosticsCard
 import com.delfan.tv.ui.components.ScreenHeading
 import com.delfan.tv.ui.components.TvButton
 import com.delfan.tv.ui.components.TvButtonStyle
@@ -59,6 +57,7 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
     val insecureAllowed by settings.insecureLoginAllowed.collectAsStateWithLifecycle()
     val showEnglishTitles by settings.showEnglishTitles.collectAsStateWithLifecycle()
     val uiLanguage by settings.uiLanguage.collectAsStateWithLifecycle()
+    val fontSize by settings.fontSize.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     val firstSettingFocus = remember { FocusRequester() }
@@ -116,6 +115,29 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
                     selected = insecureAllowed,
                     onClick = { settings.setInsecureLoginAllowed(true) },
                 )
+            }
+        }
+
+        SettingsCard(title = tr("سایز فونت")) {
+            Text(
+                text = tr("اندازه متن برنامه را انتخاب کنید."),
+                style = MaterialTheme.typography.bodyMedium,
+                color = DelfanPalette.TextSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FontSize.entries.forEach { size ->
+                    val label = when (size) {
+                        FontSize.SMALL -> tr("کوچک")
+                        FontSize.MEDIUM -> tr("متوسط")
+                        FontSize.LARGE -> tr("بزرگ")
+                    }
+                    TvChip(
+                        text = label,
+                        selected = fontSize == size,
+                        onClick = { settings.setFontSize(size) },
+                        modifier = Modifier.testTag("font-size-${size.name}"),
+                    )
+                }
             }
         }
 
@@ -278,9 +300,6 @@ fun SettingsScreen(settings: SettingsRepository, container: AppContainer) {
             )
         }
 
-        if (BuildConfig.DEBUG) {
-            ImageDiagnosticsCard(container)
-        }
     }
 }
 

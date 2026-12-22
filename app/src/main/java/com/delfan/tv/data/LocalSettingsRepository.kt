@@ -8,6 +8,7 @@ import com.delfan.tv.domain.model.LastViewedEntry
 import com.delfan.tv.domain.model.MediaType
 import com.delfan.tv.domain.model.WatchProgress
 import com.delfan.tv.domain.repository.DataMode
+import com.delfan.tv.domain.repository.FontSize
 import com.delfan.tv.domain.repository.SettingsRepository
 import com.delfan.tv.domain.repository.UiLanguage
 import com.delfan.tv.player.PlaybackProgress
@@ -72,6 +73,9 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         }
     )
     override val uiLanguage: StateFlow<UiLanguage> = _uiLanguage.asStateFlow()
+
+    private val _fontSize = MutableStateFlow(FontSize.fromStored(prefs.getString(KEY_FONT_SIZE, null)))
+    override val fontSize: StateFlow<FontSize> = _fontSize.asStateFlow()
 
     init {
         AppLocale.current = _uiLanguage.value
@@ -192,6 +196,11 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         prefs.edit().putString(KEY_UI_LANGUAGE, language.name).apply()
     }
 
+    override fun setFontSize(size: FontSize) {
+        _fontSize.value = size
+        prefs.edit().putString(KEY_FONT_SIZE, size.name).apply()
+    }
+
     private fun persistProgress(list: List<WatchProgress>) {
         val array = JSONArray()
         list.forEach { p ->
@@ -283,6 +292,7 @@ class LocalSettingsRepository(context: Context) : SettingsRepository {
         const val KEY_INSECURE_LOGIN = "insecure_login_allowed"
         const val KEY_ENGLISH_TITLES = "show_english_titles"
         const val KEY_UI_LANGUAGE = "ui_language"
+        const val KEY_FONT_SIZE = "font_size"
         const val KEY_LAST_VIEWED = "last_viewed"
     }
 }

@@ -166,7 +166,7 @@ fun PosterArt(
         } else if (showInitial && displayTitle.isNotBlank()) {
             Text(
                 text = displayTitle.trim().take(1),
-                fontSize = 48.sp,
+                style = MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Bold,
                 color = Color.White.copy(alpha = 0.28f),
                 modifier = Modifier.align(Alignment.Center),

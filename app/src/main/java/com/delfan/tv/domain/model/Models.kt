@@ -3,6 +3,29 @@ package com.delfan.tv.domain.model
 /** Kind of a catalogue entry. Mirrors the original APK's movie/serie split. */
 enum class MediaType { MOVIE, SERIES }
 
+/**
+ * Dubbing/subtitle availability from Delfan's detail `is_duble` status.
+ *
+ * Live API checks showed: A = both (appears in dub and subtitle filters),
+ * T = dubbed only, F = subtitled only, B = neither. Unknown/missing values
+ * produce NONE so the UI never shows a misleading indicator.
+ */
+enum class MediaAvailability {
+    NONE, DUBBED, SUBTITLED, BOTH;
+
+    val hasDubbing: Boolean get() = this == DUBBED || this == BOTH
+    val hasSubtitles: Boolean get() = this == SUBTITLED || this == BOTH
+
+    companion object {
+        fun fromDelfanStatus(raw: String?): MediaAvailability = when (raw?.trim()?.uppercase()) {
+            "A" -> BOTH
+            "T" -> DUBBED
+            "F" -> SUBTITLED
+            else -> NONE
+        }
+    }
+}
+
 /** Persian catalogue labels. */
 /** Display title respecting the user's English-title preference. */
 fun MediaItem.displayTitle(showEnglish: Boolean): String {
@@ -80,6 +103,8 @@ data class MediaItem(
     val streams: List<StreamOption> = emptyList(),
     val status: String? = null,
     val dubbing: String? = null,
+    /** Dubbing/subtitle indicators derived only from Delfan's `is_duble` field. */
+    val availability: MediaAvailability = MediaAvailability.NONE,
     val featured: Boolean = false,
     val accentIndex: Int = 0,
     val collectionIds: List<String> = emptyList(),

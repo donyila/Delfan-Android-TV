@@ -4,6 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -11,6 +14,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.delfan.tv.R
+import com.delfan.tv.domain.repository.FontSize
 
 /**
  * Delfan brand palette, reconstructed from the original APK colours
@@ -41,44 +45,95 @@ object DelfanPalette {
 
 val VazirFamily = FontFamily(Font(R.font.vazir_regular, FontWeight.Normal))
 
-private val DelfanTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 48.sp, lineHeight = 60.sp, color = DelfanPalette.TextPrimary,
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 36.sp, lineHeight = 48.sp, color = DelfanPalette.TextPrimary,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 28.sp, lineHeight = 40.sp, color = DelfanPalette.TextPrimary,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 24.sp, lineHeight = 36.sp, color = DelfanPalette.TextPrimary,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 19.sp, lineHeight = 30.sp, color = DelfanPalette.TextPrimary,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Normal,
-        fontSize = 18.sp, lineHeight = 32.sp, color = DelfanPalette.TextPrimary,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Normal,
-        fontSize = 16.sp, lineHeight = 28.sp, color = DelfanPalette.TextSecondary,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Bold,
-        fontSize = 15.sp, lineHeight = 22.sp, color = DelfanPalette.TextPrimary,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = VazirFamily, fontWeight = FontWeight.Normal,
-        fontSize = 13.sp, lineHeight = 20.sp, color = DelfanPalette.TextSecondary,
-    ),
+internal val BaseDisplayLargeSize = 48.sp
+internal val BaseDisplayLargeLine = 60.sp
+internal val BaseHeroTitleSize = 40.sp
+internal val BaseImdbBadgeSize = 12.sp
+
+private fun style(
+    weight: FontWeight,
+    size: androidx.compose.ui.unit.TextUnit,
+    line: androidx.compose.ui.unit.TextUnit,
+    color: Color,
+    scale: Float,
+) = TextStyle(
+    fontFamily = VazirFamily,
+    fontWeight = weight,
+    fontSize = size * scale,
+    lineHeight = line * scale,
+    color = color,
 )
+
+/**
+ * The v1.3.7 typography is the LARGE option (scale 1.0). MEDIUM and SMALL scale
+ * font size and line height together, without changing family, weight or color.
+ */
+internal fun delfanTypography(fontSize: FontSize): Typography {
+    val scale = fontSize.scale
+    return Typography(
+        displayLarge = style(
+            FontWeight.Bold, BaseDisplayLargeSize, BaseDisplayLargeLine,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        headlineLarge = style(
+            FontWeight.Bold, 36.sp, 48.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        headlineMedium = style(
+            FontWeight.Bold, 28.sp, 40.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        titleLarge = style(
+            FontWeight.Bold, 24.sp, 36.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        titleMedium = style(
+            FontWeight.Bold, 19.sp, 30.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        bodyLarge = style(
+            FontWeight.Normal, 18.sp, 32.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        bodyMedium = style(
+            FontWeight.Normal, 16.sp, 28.sp,
+            DelfanPalette.TextSecondary, scale,
+        ),
+        labelLarge = style(
+            FontWeight.Bold, 15.sp, 22.sp,
+            DelfanPalette.TextPrimary, scale,
+        ),
+        labelMedium = style(
+            FontWeight.Normal, 13.sp, 20.sp,
+            DelfanPalette.TextSecondary, scale,
+        ),
+    )
+}
+
+/** Semantic text styles that are not Material typography slots. */
+data class DelfanTextStyles(
+    val heroTitle: TextStyle,
+    val imdbBadge: TextStyle,
+)
+
+internal fun delfanTextStyles(fontSize: FontSize): DelfanTextStyles {
+    val typography = delfanTypography(fontSize)
+    val scale = fontSize.scale
+    return DelfanTextStyles(
+        heroTitle = typography.displayLarge.copy(
+            fontSize = BaseHeroTitleSize * scale,
+            lineHeight = BaseDisplayLargeLine * scale,
+        ),
+        imdbBadge = typography.labelMedium.copy(
+            fontSize = BaseImdbBadgeSize * scale,
+            lineHeight = 20.sp * scale,
+        ),
+    )
+}
+
+val LocalDelfanTextStyles = staticCompositionLocalOf<DelfanTextStyles> {
+    error("DelfanTheme must provide DelfanTextStyles")
+}
 
 private val DelfanColorScheme = darkColorScheme(
     primary = DelfanPalette.BlueBright,
@@ -93,10 +148,17 @@ private val DelfanColorScheme = darkColorScheme(
 )
 
 @Composable
-fun DelfanTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = DelfanColorScheme,
-        typography = DelfanTypography,
-        content = content,
-    )
+fun DelfanTheme(
+    fontSize: FontSize = FontSize.LARGE,
+    content: @Composable () -> Unit,
+) {
+    val typography = remember(fontSize) { delfanTypography(fontSize) }
+    val textStyles = remember(fontSize) { delfanTextStyles(fontSize) }
+    CompositionLocalProvider(LocalDelfanTextStyles provides textStyles) {
+        MaterialTheme(
+            colorScheme = DelfanColorScheme,
+            typography = typography,
+            content = content,
+        )
+    }
 }

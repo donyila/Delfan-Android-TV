@@ -16,6 +16,19 @@ enum class DataMode { REMOTE, SAMPLE }
 /** Independent interface language setting. */
 enum class UiLanguage { PERSIAN, ENGLISH }
 
+/** Application font size. LARGE preserves the v1.3.7 typography. */
+enum class FontSize(val scale: Float) {
+    SMALL(0.74f),
+    MEDIUM(0.86f),
+    LARGE(1.0f);
+
+    companion object {
+        /** Missing or invalid stored values fall back to MEDIUM. */
+        fun fromStored(raw: String?): FontSize =
+            entries.firstOrNull { it.name == raw?.trim()?.uppercase() } ?: MEDIUM
+    }
+}
+
 /**
  * Catalogue boundary. Both the offline sample repository and the real Delfan
  * API repository implement it; the UI only talks to this interface.
@@ -67,6 +80,8 @@ interface SettingsRepository {
     val showEnglishTitles: StateFlow<Boolean>
     /** Interface language, independent from showEnglishTitles. */
     val uiLanguage: StateFlow<UiLanguage>
+    /** Global application text size; default is MEDIUM. */
+    val fontSize: StateFlow<FontSize>
 
     fun setSubtitleScale(scale: Float)
     fun setAutoPlayNext(enabled: Boolean)
@@ -85,6 +100,7 @@ interface SettingsRepository {
     fun setInsecureLoginAllowed(enabled: Boolean)
     fun setShowEnglishTitles(enabled: Boolean)
     fun setUiLanguage(language: UiLanguage)
+    fun setFontSize(size: FontSize)
 }
 
 sealed interface AuthState {

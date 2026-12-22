@@ -73,6 +73,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.delfan.tv.AppContainer
 import com.delfan.tv.DelfanTvApplication
 import coil.ImageLoader
 import coil.request.ImageRequest
@@ -104,6 +105,7 @@ import com.delfan.tv.ui.screens.SearchScreen
 import com.delfan.tv.ui.screens.SettingsScreen
 import com.delfan.tv.ui.screens.SupportScreen
 import com.delfan.tv.ui.theme.DelfanPalette
+import com.delfan.tv.ui.theme.DelfanTheme
 
 internal data class RailEntry(val route: String, val label: String, val icon: ImageVector)
 
@@ -124,14 +126,27 @@ internal val railEntries = listOf(
 
 internal fun shouldShowRail(route: String?): Boolean = route == null || route in Routes.topLevel
 
-/** Content direction: RTL for Persian, LTR for English. The rail shell always stays LTR. */
+/** Content direction: RTL for Persian, LTR for English. */
 internal fun contentLayoutDirection(language: UiLanguage): LayoutDirection =
     if (language == UiLanguage.ENGLISH) LayoutDirection.Ltr else LayoutDirection.Rtl
+
+/** Shell direction: the rail sits at the start edge, right for Persian and left for English. */
+internal fun railLayoutDirection(language: UiLanguage): LayoutDirection =
+    contentLayoutDirection(language)
 
 @Composable
 fun DelfanApp() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as DelfanTvApplication).container }
+    val fontSize by container.settings.fontSize.collectAsStateWithLifecycle()
+    DelfanTheme(fontSize = fontSize) {
+        DelfanAppContent(container)
+    }
+}
+
+@Composable
+private fun DelfanAppContent(container: AppContainer) {
+    val context = LocalContext.current
     val mode by container.settings.dataMode.collectAsStateWithLifecycle()
     val showEnglishTitles by container.settings.showEnglishTitles.collectAsStateWithLifecycle()
     val uiLanguage by container.settings.uiLanguage.collectAsStateWithLifecycle()
@@ -163,8 +178,10 @@ fun DelfanApp() {
     }
 
     if (showSplash) {
-        BackHandler { /* consume back during splash */ }
-        DelfanSplashScreen()
+        CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+            BackHandler { /* consume back during splash */ }
+            DelfanSplashScreen()
+        }
         return
     }
 
@@ -189,40 +206,36 @@ fun DelfanApp() {
         }
     }
 
-    // The outer shell is LTR so the rail is always on the left (as in the
-    // design reference). Screen content is RTL for Persian.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DelfanPalette.Background),
+    // The shell follows the selected UI language: Persian RTL puts the rail
+    // on the right, English LTR puts it on the left. It updates immediately.
+    DelfanShell(
+        uiLanguage = uiLanguage,
+        showRail = showRail,
+        rail = {
+            DelfanRail(
+                currentRoute = currentRoute,
+                mode = mode,
+                onNavigate = { route ->
+                    fallbackFocusActive = false
+                    focusCoordinator.onSidebarNavigate(route)
+                    navController.navigateTopLevel(route)
+                },
+            )
+        },
+    ) {
+        CompositionLocalProvider(
+            LocalTvdbRepository provides container.tvdb,
+            LocalShowEnglishTitles provides showEnglishTitles,
+            LocalSidebarFocusCoordinator provides focusCoordinator,
         ) {
-            if (showRail) {
-                DelfanRail(
-                    currentRoute = currentRoute,
-                    mode = mode,
-                    onNavigate = { route ->
-                        fallbackFocusActive = false
-                        focusCoordinator.onSidebarNavigate(route)
-                        navController.navigateTopLevel(route)
-                    },
-                )
-            }
-            CompositionLocalProvider(
-                LocalLayoutDirection provides contentDirection,
-                LocalTvdbRepository provides container.tvdb,
-                LocalShowEnglishTitles provides showEnglishTitles,
-                LocalSidebarFocusCoordinator provides focusCoordinator,
+            val fallbackEnabled = fallbackFocusActive
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(fallbackFocus)
+                    .focusProperties { canFocus = fallbackEnabled }
+                    .focusTarget(),
             ) {
-                val fallbackEnabled = fallbackFocusActive
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .focusRequester(fallbackFocus)
-                        .focusProperties { canFocus = fallbackEnabled }
-                        .focusTarget(),
-                ) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.HOME,
@@ -429,6 +442,34 @@ fun DelfanApp() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** App shell: rail at the start edge, so right in RTL (Persian) and left in LTR (English). */
+@Composable
+internal fun DelfanShell(
+    uiLanguage: UiLanguage,
+    showRail: Boolean,
+    rail: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val direction = railLayoutDirection(uiLanguage)
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DelfanPalette.Background),
+        ) {
+            if (showRail) rail()
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    content()
                 }
             }
         }
@@ -514,6 +555,7 @@ private fun RailItem(
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier = Modifier
             .width(78.dp)
@@ -553,8 +595,8 @@ private fun RailItem(
         if (focused) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .offset(x = 54.dp)
+                    .align(if (isRtl) Alignment.CenterEnd else Alignment.CenterStart)
+                    .offset(x = if (isRtl) (-54).dp else 54.dp)
                     .zIndex(3f)
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color(0xFF1F1F1F))
