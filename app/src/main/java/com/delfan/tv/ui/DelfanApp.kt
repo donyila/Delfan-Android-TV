@@ -538,12 +538,6 @@ internal fun DelfanRail(
                     )
                 }
             }
-            Text(
-                text = if (mode == DataMode.REMOTE) tr("دلفان") else tr("نمونه"),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (mode == DataMode.REMOTE) DelfanPalette.TextMuted else DelfanPalette.Warning,
-                maxLines = 1,
-            )
         }
     }
 }
